@@ -1,0 +1,133 @@
+// POST /funnel — internal journey capture for the lead quiz.
+//
+// Unlike /tracker, this NEVER fires Meta/GA4. It only upserts ONE row per
+// visitor into funnel_progress (keyed by the _krob_sid cookie), accumulating
+// the quiz answers / viability result / WhatsApp + lead flags as the visitor
+// advances. Read by functions/api/funnel-stats.js for the leads dashboard.
+//
+// Body is a partial "patch": { step, uso, tipo, cep, bairro, cidade, uf,
+// viability, distance_m, contact_clicked, lead_submitted }. Missing fields are
+// left untouched (COALESCE); flags only ever flip 0 -> 1 (MAX).
+
+const STEPS = new Set(['start', 'uso', 'tipo', 'cep', 'result', 'contact', 'lead']);
+const USOS = new Set(['jogos', 'trabalho', 'streaming', 'geral']);
+const TIPOS = new Set(['residencial', 'empresarial']);
+const VIABS = new Set(['hot', 'warm', 'cold', 'manual']);
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Content-Type': 'application/json',
+  };
+
+  try {
+    const cookies = parseCookies(request.headers.get('Cookie') || '');
+    const sessionId = cookies['_krob_sid'] || '';
+    // No session cookie → nothing to key on; accept silently so the client
+    // fire-and-forget never errors.
+    if (!sessionId || !env.DB) {
+      return new Response(JSON.stringify({ ok: true, skipped: 'no session' }), { status: 200, headers: corsHeaders });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const userAgent = request.headers.get('user-agent') || '';
+    const isBot = detectBot(userAgent) ? 1 : 0;
+
+    const step = STEPS.has(body.step) ? body.step : 'start';
+    const uso = USOS.has(body.uso) ? body.uso : null;
+    const tipo = TIPOS.has(body.tipo) ? body.tipo : null;
+    const viability = VIABS.has(body.viability) ? body.viability : null;
+    const cep = cleanStr(body.cep, 12);
+    const bairro = cleanStr(body.bairro, 120);
+    const cidade = cleanStr(body.cidade, 120);
+    const uf = cleanStr(body.uf, 4);
+    const distance = cleanInt(body.distance_m);
+    const reachedResult = viability ? 1 : 0;
+    const contactClicked = body.contact_clicked ? 1 : 0;
+    const leadSubmitted = body.lead_submitted ? 1 : 0;
+    const now = Math.floor(Date.now() / 1000);
+
+    await env.DB.prepare(`
+      INSERT INTO funnel_progress (
+        session_id, step, uso, tipo, cep, bairro, cidade, uf,
+        viability, distance_m, reached_result, contact_clicked, lead_submitted,
+        is_bot, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(session_id) DO UPDATE SET
+        step            = excluded.step,
+        uso             = COALESCE(excluded.uso, funnel_progress.uso),
+        tipo            = COALESCE(excluded.tipo, funnel_progress.tipo),
+        cep             = COALESCE(excluded.cep, funnel_progress.cep),
+        bairro          = COALESCE(excluded.bairro, funnel_progress.bairro),
+        cidade          = COALESCE(excluded.cidade, funnel_progress.cidade),
+        uf              = COALESCE(excluded.uf, funnel_progress.uf),
+        viability       = COALESCE(excluded.viability, funnel_progress.viability),
+        distance_m      = COALESCE(excluded.distance_m, funnel_progress.distance_m),
+        reached_result  = MAX(funnel_progress.reached_result, excluded.reached_result),
+        contact_clicked = MAX(funnel_progress.contact_clicked, excluded.contact_clicked),
+        lead_submitted  = MAX(funnel_progress.lead_submitted, excluded.lead_submitted),
+        is_bot          = excluded.is_bot,
+        updated_at      = excluded.updated_at
+    `).bind(
+      sessionId, step, uso, tipo, cep, bairro, cidade, uf,
+      viability, distance, reachedResult, contactClicked, leadSubmitted,
+      isBot, now, now
+    ).run();
+
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
+  } catch (err) {
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 500,
+      headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' },
+    });
+  }
+}
+
+export function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    },
+  });
+}
+
+function cleanStr(v, max) {
+  if (v == null) return null;
+  const s = String(v).trim().slice(0, max);
+  return s || null;
+}
+
+function cleanInt(v) {
+  if (v == null || v === '') return null;
+  const n = parseInt(v, 10);
+  return Number.isNaN(n) ? null : n;
+}
+
+function parseCookies(cookieHeader) {
+  const cookies = {};
+  cookieHeader.split(';').forEach(cookie => {
+    const [name, ...rest] = cookie.trim().split('=');
+    if (name) cookies[name.trim()] = rest.join('=');
+  });
+  return cookies;
+}
+
+// Mirrors the bot patterns in functions/tracker.js (kept local — these adapters
+// deliberately don't share a module).
+function detectBot(userAgent) {
+  if (!userAgent || userAgent.length < 10) return true;
+  const patterns = [
+    /googlebot|google-inspectiontool/i, /bingbot|msnbot/i,
+    /facebookexternalhit|facebot/i, /twitterbot/i, /linkedinbot/i,
+    /slackbot/i, /whatsapp/i, /bot|crawler|spider|scraper|headless/i,
+    /python-requests|axios|node-fetch|curl|wget|httpie/i,
+    /phantomjs|selenium|puppeteer|playwright/i,
+  ];
+  return patterns.some(p => p.test(userAgent));
+}

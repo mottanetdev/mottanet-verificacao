@@ -4,8 +4,8 @@
 // its UTMs / fbclid / gclid. This is the "where did my leads come from" view
 // — the whole reason the tracking stack persists anything at all.
 //
-// Source: event_log (Lead events only) LEFT JOIN sessions via session_id.
-// Bots are excluded by default; pass include_bots=1 to see them.
+// Source: event_log (Lead / LeadQualificado / Contact) LEFT JOIN sessions via
+// session_id. Bots are excluded by default; pass include_bots=1 to see them.
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -27,6 +27,7 @@ export async function onRequestGet(context) {
     const rows = await env.DB.prepare(`
       SELECT
         e.event_id,
+        e.event_name,
         e.timestamp,
         e.session_id,
         e.raw_email,
@@ -57,24 +58,23 @@ export async function onRequestGet(context) {
         s.landing_url
       FROM event_log e
       LEFT JOIN sessions s ON e.session_id = s.session_id
-      WHERE e.event_name = 'Lead'
+      WHERE e.event_name IN ('Lead', 'LeadQualificado', 'Contact')
         AND e.timestamp >= ?
         ${botClause}
       ORDER BY e.timestamp DESC
       LIMIT ?
     `).bind(since, limit).all();
 
-    // Summary counts grouped by utm_source for the summary card above the table.
+    // Summary counts grouped by event type (Lead / LeadQualificado / Contact).
     const summary = await env.DB.prepare(`
       SELECT
-        COALESCE(NULLIF(s.utm_source, ''), '(direct)') as utm_source,
+        e.event_name AS event_name,
         COUNT(*) as count
       FROM event_log e
-      LEFT JOIN sessions s ON e.session_id = s.session_id
-      WHERE e.event_name = 'Lead'
+      WHERE e.event_name IN ('Lead', 'LeadQualificado', 'Contact')
         AND e.timestamp >= ?
         AND e.is_bot = 0
-      GROUP BY utm_source
+      GROUP BY e.event_name
       ORDER BY count DESC
     `).bind(since).all();
 

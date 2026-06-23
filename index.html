@@ -2696,8 +2696,14 @@ document.querySelectorAll('.opt').forEach(function(btn) {
     R.score += pts;
     var map = {uso:'btn1',tipo:'btn2'};
     if (map[campo]) document.getElementById(map[campo]).disabled = false;
+    // Captura da jornada: resposta do quiz (uso/tipo).
+    var patch = { step: campo }; patch[campo] = btn.dataset.val;
+    fireFunnel(patch);
   });
 });
+
+// Captura da jornada: visitante carregou o quiz (baseline do funil).
+fireFunnel({ step: 'start' });
 
 function goTo(id) {
   document.querySelectorAll('.step').forEach(function(el){ el.classList.remove('active'); });
@@ -2941,7 +2947,8 @@ function verificar() {
         waM.href = 'https://wa.me/' + WA + '?text=' + msgM;
         // Contato (sem PII) no clique do WhatsApp — aqui a pessoa só foi
         // direcionada pro WhatsApp, sem enviar nome/e-mail.
-        waM.onclick = function () { fireContato({}); };
+        waM.onclick = function () { fireContato({}); fireFunnel({ step: 'contact', contact_clicked: 1 }); };
+        fireFunnel(funnelResultado('manual', null));
         goTo('s-manual');
         btn.innerHTML = 'Verificar cobertura →';
         btn.disabled = false;
@@ -2952,12 +2959,15 @@ function verificar() {
       R.dist = d;
       if (d <= HOT_M) {
         contarDistancia('badge-hot', '✦ ', d, 'm da rede — instalação gratuita');
+        fireFunnel(funnelResultado('hot', d));
         goTo('s-hot');
         confete(document.getElementById('s-hot'));
       } else if (d <= WARM_M) {
         contarDistancia('badge-warm', '↗ ', d, 'm da rede — análise de viabilidade');
+        fireFunnel(funnelResultado('warm', d));
         goTo('s-warm');
       } else {
+        fireFunnel(funnelResultado('cold', d));
         goTo('s-cold');
       }
       btn.innerHTML = 'Verificar cobertura →';
@@ -2995,6 +3005,31 @@ function fireEvent(eventName, userData) {
 function fireLead(userData)            { fireEvent('Lead', userData); }
 function fireLeadQualificado(userData) { fireEvent('LeadQualificado', userData); }
 function fireContato(userData)         { fireEvent('Contact', userData); }
+
+// Captura da jornada (interno, só grava no D1 via /funnel — NÃO dispara
+// Meta/GA4). Envia um "patch" parcial; o servidor faz upsert por sessão.
+function fireFunnel(patch) {
+  try {
+    fetch('/funnel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify(patch || {}),
+    }).catch(function () {});
+  } catch (_) {}
+}
+// Monta o patch de resultado (HOT/WARM/COLD/MANUAL) a partir do estado R.
+function funnelResultado(viability, dist) {
+  return {
+    step: 'result',
+    viability: viability,
+    distance_m: (dist != null) ? dist : undefined,
+    cep: R.cep || undefined,
+    bairro: R.bairro || undefined,
+    cidade: R.cidade || undefined,
+    uf: R.uf || undefined,
+  };
+}
 // Quebra "nome completo" em fn/ln (chaves de Advanced Matching do Meta)
 function splitNome(nome) {
   var parts = (nome || '').trim().split(/\s+/);
@@ -3025,6 +3060,8 @@ function waViabilidade(tipo) {
   var msg = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\n' + intro + '\n\n' + msgBase() + dLine);
   // Contato: o cliente está sendo direcionado pro WhatsApp.
   fireContato(ud);
+  // Jornada: mandou nome (lead) e foi direcionado pro WhatsApp (contato).
+  fireFunnel({ step: 'contact', contact_clicked: 1, lead_submitted: 1 });
   window.open('https://wa.me/' + WA + '?text=' + msg, '_blank');
 }
 function enviarLead() {
@@ -3037,6 +3074,8 @@ function enviarLead() {
   var ud = { fn: nm.fn, ln: nm.ln, ph: tel };
   if (email) ud.em = email;
   fireLead(ud);
+  // Jornada: lead enviado no resultado sem cobertura (COLD).
+  fireFunnel({ step: 'lead', lead_submitted: 1 });
   goTo('s-confirm');
 }
 

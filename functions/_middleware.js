@@ -8,6 +8,7 @@ export async function onRequest(context) {
   const isPageRequest = !url.pathname.match(
     /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|eot|map|json|webp|avif|mp4|webm|pdf|xml|txt|robots)$/i
   ) && !url.pathname.startsWith('/tracker')
+    && !url.pathname.startsWith('/funnel')
     && !url.pathname.startsWith('/analytics')
     && !url.pathname.startsWith('/scripts/')
     && !url.pathname.startsWith('/webhook/')

@@ -40,6 +40,7 @@
   .badge-lead { background:#dbeafe; color:#1e40af; }
   .badge-qual { background:#dcfce7; color:#166534; }
   .badge-contato { background:#fef3c7; color:#92400e; }
+  .badge-inviab { background:#fee2e2; color:#991b1b; }
 </style>
 </head>
 <body>
@@ -75,24 +76,24 @@
           <div class="text-xs text-[color:var(--muted)] mt-1">Sessões na janela</div>
         </div>
         <div class="card p-5">
-          <div class="kpi-label">Quiz concluído</div>
-          <div class="kpi-value mono accent-blue mt-1" id="kpi-result">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Chegou ao resultado</div>
+          <div class="kpi-label">Leads (total)</div>
+          <div class="kpi-value mono mt-1" id="kpi-leads">—</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Evento Lead (todos)</div>
         </div>
         <div class="card p-5">
-          <div class="kpi-label">Leads</div>
-          <div class="kpi-value mono accent-green mt-1" id="kpi-leads">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Evento Lead</div>
+          <div class="kpi-label">Qualificado</div>
+          <div class="kpi-value mono accent-green mt-1" id="kpi-qual">—</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">HOT · dentro da área grátis</div>
         </div>
         <div class="card p-5">
-          <div class="kpi-label">Qualificados</div>
-          <div class="kpi-value mono accent-purple mt-1" id="kpi-qual">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">HOT/WARM (LeadQualificado)</div>
+          <div class="kpi-label">Negociação</div>
+          <div class="kpi-value mono accent-amber mt-1" id="kpi-negoc">—</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">WARM · fora da área grátis</div>
         </div>
         <div class="card p-5">
-          <div class="kpi-label">Contatos WhatsApp</div>
-          <div class="kpi-value mono accent-amber mt-1" id="kpi-contact">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Evento Contact</div>
+          <div class="kpi-label">Inviabilidade</div>
+          <div class="kpi-value mono accent-red mt-1" id="kpi-inviab">—</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">COLD · sem cobertura</div>
         </div>
         <div class="card p-5">
           <div class="kpi-label">Taxa de conversão</div>
@@ -183,7 +184,7 @@
           <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)]">
             <tr>
               <th class="text-left py-2 pr-4">Quando</th>
-              <th class="text-left py-2 pr-4">Tipo</th>
+              <th class="text-left py-2 pr-4">Caminho</th>
               <th class="text-left py-2 pr-4">E-mail</th>
               <th class="text-left py-2 pr-4">Origem</th>
               <th class="text-left py-2 pr-4">Campanha</th>
@@ -320,9 +321,15 @@
     const f = d.funnel || {};
 
     qs('#kpi-visitors').textContent = fmtInt(d.visitors);
-    qs('#kpi-result').textContent   = fmtInt(f.reached_result);
     const conv = d.visitors > 0 ? (Number(f.leads || 0) / d.visitors) : 0;
     qs('#kpi-conv').textContent = pct(conv);
+
+    // Leads por caminho (viability): hot=qualificado, warm=negociação, cold=inviabilidade.
+    const byPath = {};
+    (d.leads_by_path || []).forEach(r => { byPath[r.label] = Number(r.count); });
+    qs('#kpi-qual').textContent   = fmtInt(byPath['hot']  || 0);
+    qs('#kpi-negoc').textContent  = fmtInt(byPath['warm'] || 0);
+    qs('#kpi-inviab').textContent = fmtInt(byPath['cold'] || 0);
 
     // Funil em barras HTML (largura relativa ao topo, % vs etapa anterior).
     const stages = [
@@ -404,19 +411,20 @@
   }
 
   // -------- Leads --------
-  function badgeFor(name) {
-    if (name === 'LeadQualificado') return '<span class="badge badge-qual">Qualificado</span>';
-    if (name === 'Contact') return '<span class="badge badge-contato">Contato</span>';
-    return '<span class="badge badge-lead">Lead</span>';
+  // Badge do CAMINHO (vem de funnel_progress.viability via JOIN no /api/leads).
+  function pathBadge(viability) {
+    if (viability === 'hot')    return '<span class="badge badge-qual">Qualificado</span>';
+    if (viability === 'warm')   return '<span class="badge badge-contato">Negociação</span>';
+    if (viability === 'cold')   return '<span class="badge badge-inviab">Inviabilidade</span>';
+    if (viability === 'manual') return '<span class="badge badge-lead">Manual</span>';
+    return '<span class="text-[color:var(--muted)]">—</span>';
   }
 
   async function loadLeads(days) {
     const data = await fetchJson(`/api/leads?days=${days}&limit=80`);
     const counts = {};
     (data.summary || []).forEach(s => { counts[s.event_name] = Number(s.count); });
-    qs('#kpi-leads').textContent   = fmtInt(counts['Lead'] || 0);
-    qs('#kpi-qual').textContent    = fmtInt(counts['LeadQualificado'] || 0);
-    qs('#kpi-contact').textContent = fmtInt(counts['Contact'] || 0);
+    qs('#kpi-leads').textContent = fmtInt(counts['Lead'] || 0);
 
     const tbody = qs('#leads-tbody');
     const rows = data.leads || [];
@@ -427,7 +435,7 @@
     tbody.innerHTML = rows.map((l, i) => `
       <tr class="row-hover border-b border-[color:var(--border)] cursor-pointer" data-idx="${i}">
         <td class="py-2 pr-4 text-[color:var(--dim)]">${fmtDate(l.timestamp)}</td>
-        <td class="py-2 pr-4">${badgeFor(l.event_name)}</td>
+        <td class="py-2 pr-4">${pathBadge(l.viability)} <span class="text-[10px] text-[color:var(--muted)]">${escapeHtml(l.event_name)}</span></td>
         <td class="py-2 pr-4 mono">${escapeHtml(l.raw_email || '—')}</td>
         <td class="py-2 pr-4">${escapeHtml(l.utm_source || '(direto)')}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_campaign || '—')}</td>

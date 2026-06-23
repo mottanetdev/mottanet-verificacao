@@ -55,10 +55,12 @@ export async function onRequestGet(context) {
         s.fbclid,
         s.gclid,
         s.referrer,
-        s.landing_url
+        s.landing_url,
+        fp.viability
       FROM event_log e
       LEFT JOIN sessions s ON e.session_id = s.session_id
-      WHERE e.event_name IN ('Lead', 'LeadQualificado', 'Contact')
+      LEFT JOIN funnel_progress fp ON e.session_id = fp.session_id
+      WHERE e.event_name IN ('Lead', 'Contact')
         AND e.timestamp >= ?
         ${botClause}
       ORDER BY e.timestamp DESC
@@ -71,7 +73,7 @@ export async function onRequestGet(context) {
         e.event_name AS event_name,
         COUNT(*) as count
       FROM event_log e
-      WHERE e.event_name IN ('Lead', 'LeadQualificado', 'Contact')
+      WHERE e.event_name IN ('Lead', 'Contact')
         AND e.timestamp >= ?
         AND e.is_bot = 0
       GROUP BY e.event_name

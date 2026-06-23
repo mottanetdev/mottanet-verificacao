@@ -69,6 +69,14 @@ export async function onRequestGet(context) {
       WHERE is_bot = 0 AND created_at >= ? AND viability IN ('hot','warm')
     `).bind(since).first();
 
+    // Leads (lead_submitted=1) por caminho do quiz (viability).
+    const leadsByPath = await env.DB.prepare(`
+      SELECT viability AS label, COUNT(*) AS count
+      FROM funnel_progress
+      WHERE is_bot = 0 AND created_at >= ? AND lead_submitted = 1 AND viability IS NOT NULL
+      GROUP BY viability ORDER BY count DESC
+    `).bind(since).all();
+
     const topBairros = await env.DB.prepare(`
       SELECT bairro AS label, cidade, COUNT(*) AS count
       FROM funnel_progress
@@ -94,6 +102,7 @@ export async function onRequestGet(context) {
       uso: usoDist.results || [],
       tipo: tipoDist.results || [],
       viability: viabilityDist.results || [],
+      leads_by_path: leadsByPath.results || [],
       whatsapp: {
         reached,
         contacted,

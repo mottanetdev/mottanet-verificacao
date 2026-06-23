@@ -2945,9 +2945,9 @@ function verificar() {
         var msgM = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\nOi! Fiz a verificação no site, mas não deu pra confirmar a cobertura automático. Podem checar pra mim?\n\n' + msgBase());
         var waM = document.getElementById('wa-manual');
         waM.href = 'https://wa.me/' + WA + '?text=' + msgM;
-        // Contato (sem PII) no clique do WhatsApp — aqui a pessoa só foi
-        // direcionada pro WhatsApp, sem enviar nome/e-mail.
-        waM.onclick = function () { fireContato({}); fireFunnel({ step: 'contact', contact_clicked: 1 }); };
+        // Contato (sem PII) no clique do WhatsApp — caminho manual (CEP não
+        // confirmado automaticamente), sem formulário de dados.
+        waM.onclick = function () { fireContato({}, { lead_type: 'manual' }); fireFunnel({ step: 'contact', contact_clicked: 1 }); };
         fireFunnel(funnelResultado('manual', null));
         goTo('s-manual');
         btn.innerHTML = 'Verificar cobertura →';
@@ -2978,11 +2978,12 @@ function verificar() {
 // Dispara um evento de conversão: pixel (navegador) + /tracker (CAPI
 // server-side), deduplicados pelo mesmo event_id. As chaves de PII
 // (em/fn/ln/ph) precisam ser exatamente essas — o /tracker faz hash/normalização.
-function fireEvent(eventName, userData) {
+function fireEvent(eventName, userData, customData) {
   var eventId = (crypto.randomUUID && crypto.randomUUID()) ||
     (Date.now() + '-' + Math.random().toString(36).slice(2));
   var eventTime = Math.floor(Date.now() / 1000);
-  try { if (window.fbq) fbq('track', eventName, {}, { eventID: eventId }); } catch (_) {}
+  var cd = customData || {};
+  try { if (window.fbq) fbq('track', eventName, cd, { eventID: eventId }); } catch (_) {}
   try {
     fetch('/tracker', {
       method: 'POST',
@@ -2994,17 +2995,16 @@ function fireEvent(eventName, userData) {
         event_time: eventTime,
         event_source_url: window.location.href,
         user_data: userData || {},
+        custom_data: cd,
       }),
     }).catch(function () {});
   } catch (_) {}
 }
-// Atalhos por etapa do funil:
-//   Lead            → mandou nome + e-mail (evento padrão do Meta)
-//   LeadQualificado → resultado HOT/WARM com nome (evento custom)
-//   Contact         → foi direcionado pro WhatsApp (evento padrão do Meta)
-function fireLead(userData)            { fireEvent('Lead', userData); }
-function fireLeadQualificado(userData) { fireEvent('LeadQualificado', userData); }
-function fireContato(userData)         { fireEvent('Contact', userData); }
+// Atalhos. O parâmetro `lead_type` identifica o caminho do quiz
+// (qualificado / negociacao / inviabilidade / manual) e vira regra das
+// Conversões Personalizadas no Meta. Lead e Contact são eventos PADRÃO.
+function fireLead(userData, customData)    { fireEvent('Lead', userData, customData); }
+function fireContato(userData, customData) { fireEvent('Contact', userData, customData); }
 
 // Captura da jornada (interno, só grava no D1 via /funnel — NÃO dispara
 // Meta/GA4). Envia um "patch" parcial; o servidor faz upsert por sessão.
@@ -3046,20 +3046,21 @@ function waViabilidade(tipo) {
     return;
   }
   R.nome = nome; R.email = email;
-  // Dispara os eventos antes de abrir o WhatsApp (a página continua aberta):
-  // Lead (mandou nome+e-mail) + LeadQualificado (HOT/WARM = endereço viável).
+  // Caminho do quiz → parâmetro lead_type: HOT = qualificado, WARM = negociacao.
+  var caminho = (tipo === 'hot') ? 'qualificado' : 'negociacao';
+  var cd = { lead_type: caminho };
+  // Dispara, nesta ordem, Lead e depois Contact (ambos com o lead_type do
+  // caminho), antes de abrir o WhatsApp (a página continua aberta).
   var nm = splitNome(nome);
   var ud = { fn: nm.fn, ln: nm.ln };
   if (email) ud.em = email;
-  fireLead(ud);
-  fireLeadQualificado(ud);
+  fireLead(ud, cd);
+  fireContato(ud, cd);
   var intro = (tipo === 'hot')
     ? 'Oi! Fiz a verificação no site e *quero contratar*!'
     : 'Oi! Fiz a verificação no site e quero ver a *viabilidade de instalação*.';
   var dLine = (R.dist != null) ? '\n*Distância da rede:* ' + R.dist + 'm' : '';
   var msg = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\n' + intro + '\n\n' + msgBase() + dLine);
-  // Contato: o cliente está sendo direcionado pro WhatsApp.
-  fireContato(ud);
   // Jornada: mandou nome (lead) e foi direcionado pro WhatsApp (contato).
   fireFunnel({ step: 'contact', contact_clicked: 1, lead_submitted: 1 });
   window.open('https://wa.me/' + WA + '?text=' + msg, '_blank');
@@ -3073,7 +3074,8 @@ function enviarLead() {
   var nm = splitNome(nome);
   var ud = { fn: nm.fn, ln: nm.ln, ph: tel };
   if (email) ud.em = email;
-  fireLead(ud);
+  // Caminho COLD = inviabilidade (sem cobertura). Só Lead, sem Contact.
+  fireLead(ud, { lead_type: 'inviabilidade' });
   // Jornada: lead enviado no resultado sem cobertura (COLD).
   fireFunnel({ step: 'lead', lead_submitted: 1 });
   goTo('s-confirm');

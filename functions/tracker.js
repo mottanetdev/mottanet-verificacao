@@ -15,6 +15,10 @@ export async function onRequestPost(context) {
     const userAgent = request.headers.get('user-agent') || '';
     const cookies = parseCookies(request.headers.get('Cookie') || '');
     const userData = body.user_data || {};
+    // Custom event parameters (e.g. { lead_type: 'qualificado' }) — forwarded
+    // to Meta CAPI `custom_data` and GA4 params so the recipient can build
+    // Custom Conversions / GA4 segments per quiz path. No PII here.
+    const customData = body.custom_data || {};
 
     // --- Session enrichment from D1 ---
     let sessionData = {};
@@ -122,8 +126,8 @@ export async function onRequestPost(context) {
     // crawl (WhatsApp preview, Slackbot, facebookexternalhit, etc.)
     // would burn a Meta CAPI event and pollute the Pixel.
     const results = isBot ? [] : await Promise.allSettled([
-      sendToMeta({ body, clientIp, userAgent, fbp, fbc, hashedEm, hashedFn, hashedLn, hashedPh, hashedExternalId, sessionData, env }),
-      sendToGA4({ body, gaClientId, gaSessionId, hashedEm, env }),
+      sendToMeta({ body, customData, clientIp, userAgent, fbp, fbc, hashedEm, hashedFn, hashedLn, hashedPh, hashedExternalId, sessionData, env }),
+      sendToGA4({ body, customData, gaClientId, gaSessionId, hashedEm, env }),
     ]);
 
     // --- Parse Meta result ---
@@ -217,7 +221,7 @@ export async function onRequestPost(context) {
 // -------------------------------------------------------
 // META CAPI
 // -------------------------------------------------------
-async function sendToMeta({ body, clientIp, userAgent, fbp, fbc, hashedEm, hashedFn, hashedLn, hashedPh, hashedExternalId, sessionData, env }) {
+async function sendToMeta({ body, customData, clientIp, userAgent, fbp, fbc, hashedEm, hashedFn, hashedLn, hashedPh, hashedExternalId, sessionData, env }) {
   if (!env.META_PIXEL_ID || !env.META_ACCESS_TOKEN) {
     return { skipped: 'missing meta env', payload: null, response: null };
   }
@@ -235,16 +239,21 @@ async function sendToMeta({ body, clientIp, userAgent, fbp, fbc, hashedEm, hashe
   if (fbp) metaUserData.fbp = fbp;
   if (fbc) metaUserData.fbc = fbc;
 
-  const payload = {
-    data: [{
-      event_name: body.event_name,
-      event_time: body.event_time,
-      event_id: body.event_id,
-      event_source_url: body.event_source_url || '',
-      action_source: 'website',
-      user_data: metaUserData,
-    }],
+  const eventData = {
+    event_name: body.event_name,
+    event_time: body.event_time,
+    event_id: body.event_id,
+    event_source_url: body.event_source_url || '',
+    action_source: 'website',
+    user_data: metaUserData,
   };
+  // Custom event parameters (e.g. lead_type) become rules for Meta Custom
+  // Conversions. Only attach when present to keep PageView payloads minimal.
+  if (customData && Object.keys(customData).length) {
+    eventData.custom_data = customData;
+  }
+
+  const payload = { data: [eventData] };
 
   if (env.META_TEST_EVENT_CODE) {
     payload.test_event_code = env.META_TEST_EVENT_CODE;
@@ -262,7 +271,7 @@ async function sendToMeta({ body, clientIp, userAgent, fbp, fbc, hashedEm, hashe
 // -------------------------------------------------------
 // GA4 MEASUREMENT PROTOCOL — CONVERSIONS ONLY
 // -------------------------------------------------------
-async function sendToGA4({ body, gaClientId, gaSessionId, hashedEm, env }) {
+async function sendToGA4({ body, customData, gaClientId, gaSessionId, hashedEm, env }) {
   if (!env.GA4_MEASUREMENT_ID || !env.GA4_API_SECRET) {
     return { skipped: 'missing ga4 env', payload: null, response: null };
   }
@@ -285,6 +294,7 @@ async function sendToGA4({ body, gaClientId, gaSessionId, hashedEm, env }) {
         session_id: gaSessionId,
         engagement_time_msec: 100,
         page_location: body.event_source_url || '',
+        ...(customData || {}),
       },
     }],
   };

@@ -3049,13 +3049,18 @@ function waViabilidade(tipo) {
   // Caminho do quiz → parâmetro lead_type: HOT = qualificado, WARM = negociacao.
   var caminho = (tipo === 'hot') ? 'qualificado' : 'negociacao';
   var cd = { lead_type: caminho };
-  // Dispara, nesta ordem, Lead e depois Contact (ambos com o lead_type do
-  // caminho), antes de abrir o WhatsApp (a página continua aberta).
+  // Eventos por caminho (auto-registram no Meta, sem Conversão Personalizada).
+  var leadEvt    = (tipo === 'hot') ? 'LeadQualificado'    : 'LeadNegociacao';
+  var contatoEvt = (tipo === 'hot') ? 'ContactQualificado' : 'ContactNegociacao';
+  // Dispara, nesta ordem: Lead agregado + Lead por caminho, depois Contact
+  // agregado + Contact por caminho (todos com o lead_type), antes do WhatsApp.
   var nm = splitNome(nome);
   var ud = { fn: nm.fn, ln: nm.ln };
   if (email) ud.em = email;
   fireLead(ud, cd);
+  fireEvent(leadEvt, ud, cd);
   fireContato(ud, cd);
+  fireEvent(contatoEvt, ud, cd);
   var intro = (tipo === 'hot')
     ? 'Oi! Fiz a verificação no site e *quero contratar*!'
     : 'Oi! Fiz a verificação no site e quero ver a *viabilidade de instalação*.';
@@ -3074,8 +3079,11 @@ function enviarLead() {
   var nm = splitNome(nome);
   var ud = { fn: nm.fn, ln: nm.ln, ph: tel };
   if (email) ud.em = email;
-  // Caminho COLD = inviabilidade (sem cobertura). Só Lead, sem Contact.
-  fireLead(ud, { lead_type: 'inviabilidade' });
+  // Caminho COLD = inviabilidade (sem cobertura). Lead agregado + por caminho,
+  // sem Contact (não vai pro WhatsApp).
+  var cdCold = { lead_type: 'inviabilidade' };
+  fireLead(ud, cdCold);
+  fireEvent('LeadInviabilidade', ud, cdCold);
   // Jornada: lead enviado no resultado sem cobertura (COLD).
   fireFunnel({ step: 'lead', lead_submitted: 1 });
   goTo('s-confirm');

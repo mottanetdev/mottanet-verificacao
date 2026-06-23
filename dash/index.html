@@ -361,8 +361,8 @@
     const f = d.funnel || {};
 
     qs('#kpi-visitors').textContent = fmtInt(d.visitors);
-    qs('#kpi-leads').textContent = fmtInt(f.leads);
-    const conv = d.visitors > 0 ? (Number(f.leads || 0) / d.visitors) : 0;
+    qs('#kpi-leads').textContent = fmtInt(d.leads_total);
+    const conv = d.visitors > 0 ? (Number(d.leads_total || 0) / d.visitors) : 0;
     qs('#kpi-conv').textContent = pct(conv);
 
     // Leads por caminho (viability): hot=qualificado, warm=negociação, cold=inviabilidade.

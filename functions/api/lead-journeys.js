@@ -1,9 +1,11 @@
 // GET /api/lead-journeys?key=...&days=30&limit=100
 //
-// Lista de "leads cadastrados" (quem preencheu os dados) com a jornada completa
-// do quiz. Fonte: funnel_progress (lead_submitted = 1) LEFT JOIN sessions para
-// origem/UTM. É a visão orientada a negócio que substitui a tabela técnica de
-// eventos no dashboard.
+// Lista de "leads cadastrados" — UMA linha por ENVIO (não por visitante). Fonte:
+// event_log nos eventos por caminho (LeadQualificado/LeadNegociacao/
+// LeadInviabilidade), que disparam exatamente uma vez por envio e já carregam o
+// caminho no nome. Faz JOIN com funnel_progress (jornada/contato do quiz) e com
+// sessions (origem/UTM). Assim cada envio conta separado mesmo no mesmo
+// navegador (funnel_progress guarda 1 linha por sessão e seria sobrescrito).
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -21,12 +23,16 @@ export async function onRequestGet(context) {
   try {
     const rows = await env.DB.prepare(`
       SELECT
-        fp.session_id,
-        fp.updated_at,
+        e.session_id,
+        e.timestamp AS updated_at,
+        CASE e.event_name
+          WHEN 'LeadQualificado'   THEN 'hot'
+          WHEN 'LeadNegociacao'    THEN 'warm'
+          WHEN 'LeadInviabilidade' THEN 'cold'
+        END AS viability,
         fp.nome,
-        fp.email,
+        COALESCE(NULLIF(e.raw_email, ''), fp.email) AS email,
         fp.telefone,
-        fp.viability,
         fp.uso,
         fp.tipo,
         fp.cep,
@@ -41,12 +47,13 @@ export async function onRequestGet(context) {
         s.utm_content,
         s.utm_term,
         s.landing_url
-      FROM funnel_progress fp
-      LEFT JOIN sessions s ON fp.session_id = s.session_id
-      WHERE fp.is_bot = 0
-        AND fp.lead_submitted = 1
-        AND fp.created_at >= ?
-      ORDER BY fp.updated_at DESC
+      FROM event_log e
+      LEFT JOIN funnel_progress fp ON e.session_id = fp.session_id
+      LEFT JOIN sessions s ON e.session_id = s.session_id
+      WHERE e.is_bot = 0
+        AND e.event_name IN ('LeadQualificado', 'LeadNegociacao', 'LeadInviabilidade')
+        AND e.timestamp >= ?
+      ORDER BY e.timestamp DESC
       LIMIT ?
     `).bind(since, limit).all();
 

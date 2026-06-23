@@ -3067,7 +3067,7 @@ function waViabilidade(tipo) {
   var dLine = (R.dist != null) ? '\n*Distância da rede:* ' + R.dist + 'm' : '';
   var msg = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\n' + intro + '\n\n' + msgBase() + dLine);
   // Jornada: mandou nome (lead) e foi direcionado pro WhatsApp (contato).
-  fireFunnel({ step: 'contact', contact_clicked: 1, lead_submitted: 1 });
+  fireFunnel({ step: 'contact', contact_clicked: 1, lead_submitted: 1, nome: nome, email: email || undefined });
   window.open('https://wa.me/' + WA + '?text=' + msg, '_blank');
 }
 function enviarLead() {
@@ -3085,7 +3085,7 @@ function enviarLead() {
   fireLead(ud, cdCold);
   fireEvent('LeadInviabilidade', ud, cdCold);
   // Jornada: lead enviado no resultado sem cobertura (COLD).
-  fireFunnel({ step: 'lead', lead_submitted: 1 });
+  fireFunnel({ step: 'lead', lead_submitted: 1, nome: nome, telefone: tel, email: email || undefined });
   goTo('s-confirm');
 }
 

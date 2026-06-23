@@ -171,12 +171,12 @@
       </div>
     </section>
 
-    <!-- Leads recentes -->
+    <!-- Leads cadastrados (com jornada) -->
     <section class="card p-5 fade-in">
       <div class="flex items-center justify-between mb-3">
         <div>
-          <div class="font-semibold">Leads recentes</div>
-          <div class="text-xs text-[color:var(--muted)]">Clique numa linha para ver o payload enviado ao Meta / GA4 e a resposta.</div>
+          <div class="font-semibold">Leads cadastrados</div>
+          <div class="text-xs text-[color:var(--muted)]">Quem preencheu os dados. Clique numa linha para ver a jornada completa.</div>
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -184,11 +184,11 @@
           <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)]">
             <tr>
               <th class="text-left py-2 pr-4">Quando</th>
+              <th class="text-left py-2 pr-4">Nome</th>
+              <th class="text-left py-2 pr-4">Contato</th>
               <th class="text-left py-2 pr-4">Caminho</th>
-              <th class="text-left py-2 pr-4">E-mail</th>
-              <th class="text-left py-2 pr-4">Origem</th>
-              <th class="text-left py-2 pr-4">Campanha</th>
-              <th class="text-center py-2">Meta</th>
+              <th class="text-left py-2 pr-4">Região</th>
+              <th class="text-center py-2">WhatsApp</th>
             </tr>
           </thead>
           <tbody id="leads-tbody">
@@ -321,6 +321,7 @@
     const f = d.funnel || {};
 
     qs('#kpi-visitors').textContent = fmtInt(d.visitors);
+    qs('#kpi-leads').textContent = fmtInt(f.leads);
     const conv = d.visitors > 0 ? (Number(f.leads || 0) / d.visitors) : 0;
     qs('#kpi-conv').textContent = pct(conv);
 
@@ -411,7 +412,7 @@
   }
 
   // -------- Leads --------
-  // Badge do CAMINHO (vem de funnel_progress.viability via JOIN no /api/leads).
+  // Badge do CAMINHO (vem de funnel_progress.viability).
   function pathBadge(viability) {
     if (viability === 'hot')    return '<span class="badge badge-qual">Qualificado</span>';
     if (viability === 'warm')   return '<span class="badge badge-contato">Negociação</span>';
@@ -420,93 +421,73 @@
     return '<span class="text-[color:var(--muted)]">—</span>';
   }
 
-  async function loadLeads(days) {
-    const data = await fetchJson(`/api/leads?days=${days}&limit=80`);
-    const counts = {};
-    (data.summary || []).forEach(s => { counts[s.event_name] = Number(s.count); });
-    qs('#kpi-leads').textContent = fmtInt(counts['Lead'] || 0);
+  function regiao(l) {
+    const loc = [l.cidade, l.uf].filter(Boolean).join('/');
+    if (l.bairro && loc) return `${l.bairro} · ${loc}`;
+    return l.bairro || loc || '—';
+  }
 
+  async function loadLeadJourneys(days) {
+    const data = await fetchJson(`/api/lead-journeys?days=${days}&limit=200`);
     const tbody = qs('#leads-tbody');
     const rows = data.leads || [];
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead nesta janela.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead cadastrado nesta janela.</td></tr>';
       return;
     }
     tbody.innerHTML = rows.map((l, i) => `
       <tr class="row-hover border-b border-[color:var(--border)] cursor-pointer" data-idx="${i}">
-        <td class="py-2 pr-4 text-[color:var(--dim)]">${fmtDate(l.timestamp)}</td>
-        <td class="py-2 pr-4">${pathBadge(l.viability)} <span class="text-[10px] text-[color:var(--muted)]">${escapeHtml(l.event_name)}</span></td>
-        <td class="py-2 pr-4 mono">${escapeHtml(l.raw_email || '—')}</td>
-        <td class="py-2 pr-4">${escapeHtml(l.utm_source || '(direto)')}</td>
-        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_campaign || '—')}</td>
-        <td class="py-2 text-center">${l.meta_response_ok ? '<span class="accent-green">✓</span>' : '<span class="accent-red">✕</span>'}</td>
+        <td class="py-2 pr-4 text-[color:var(--dim)]">${fmtDate(l.updated_at)}</td>
+        <td class="py-2 pr-4">${escapeHtml(l.nome || '—')}</td>
+        <td class="py-2 pr-4 mono text-xs">${escapeHtml(l.telefone || l.email || '—')}</td>
+        <td class="py-2 pr-4">${pathBadge(l.viability)}</td>
+        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(regiao(l))}</td>
+        <td class="py-2 text-center">${l.contact_clicked ? '<span class="accent-green">✓</span>' : '<span class="text-[color:var(--muted)]">—</span>'}</td>
       </tr>
     `).join('');
     qsa('#leads-tbody tr[data-idx]').forEach(row => {
       row.addEventListener('click', () => {
-        openDetails(rows[parseInt(row.getAttribute('data-idx'), 10)]);
+        openJourney(rows[parseInt(row.getAttribute('data-idx'), 10)]);
       });
     });
   }
 
-  // -------- Details modal --------
-  function openDetails(row) {
-    qs('#modal-title').textContent = 'Detalhes do lead';
-    qs('#modal-subtitle').textContent = `${fmtDate(row.timestamp)} · ${row.event_name} · ${row.raw_email || '(sem e-mail)'} · event_id ${row.event_id || '—'}`;
+  // -------- Modal: jornada do lead --------
+  function openJourney(l) {
+    qs('#modal-title').textContent = 'Jornada do lead';
+    qs('#modal-subtitle').textContent = `${fmtDate(l.updated_at)} · ${VIAB_PT[l.viability] || l.viability || '—'}`;
+    const kv = (k, v) => `<div class="flex justify-between gap-4 py-1.5 border-b border-[color:var(--border)]"><span class="text-[color:var(--dim)]">${k}</span><span class="text-right">${v}</span></div>`;
+    const grupo = (titulo, linhas) => `<div><div class="text-xs uppercase tracking-wider text-[color:var(--dim)] mb-2">${titulo}</div>${linhas.join('')}</div>`;
+    const dist = (l.distance_m != null) ? `${fmtInt(l.distance_m)} m da rede` : '—';
     qs('#modal-body').innerHTML = [
-      renderPayloadSection('Meta CAPI', {
-        status_code: row.meta_status_code,
-        response_ok: row.meta_response_ok,
-        payload_sent: row.meta_payload_sent,
-        response_body: row.meta_response_body,
-      }),
-      renderPayloadSection('GA4 Measurement Protocol', {
-        status_code: row.ga4_status_code,
-        response_ok: row.ga4_response_ok,
-        payload_sent: row.ga4_payload_sent,
-        response_body: row.ga4_response_body,
-      }),
+      grupo('Contato', [
+        kv('Nome', escapeHtml(l.nome || '—')),
+        kv('E-mail', escapeHtml(l.email || '—')),
+        kv('Telefone', escapeHtml(l.telefone || '—')),
+      ]),
+      grupo('Resultado', [
+        kv('Caminho', pathBadge(l.viability)),
+        kv('Distância da rede', dist),
+        kv('Foi pro WhatsApp', l.contact_clicked ? 'Sim' : 'Não'),
+      ]),
+      grupo('Respostas do quiz', [
+        kv('Uso', escapeHtml(USO_PT[l.uso] || l.uso || '—')),
+        kv('Tipo', escapeHtml(TIPO_PT[l.tipo] || l.tipo || '—')),
+      ]),
+      grupo('Região', [
+        kv('Bairro', escapeHtml(l.bairro || '—')),
+        kv('Cidade/UF', escapeHtml([l.cidade, l.uf].filter(Boolean).join('/') || '—')),
+        kv('CEP', escapeHtml(l.cep || '—')),
+      ]),
+      grupo('Origem', [
+        kv('Origem (utm_source)', escapeHtml(l.utm_source || '(direto)')),
+        kv('Campanha', escapeHtml(l.utm_campaign || '—')),
+        kv('Meio', escapeHtml(l.utm_medium || '—')),
+      ]),
     ].join('');
     const modal = qs('#details-modal');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-  }
-
-  function renderPayloadSection(sectionTitle, data) {
-    const hasAnything = data.payload_sent != null || (data.response_body && data.response_body.length);
-    let badge;
-    if (!hasAnything) {
-      badge = '<span class="text-[color:var(--muted)]">— não disparado</span>';
-    } else if (data.response_ok === 1) {
-      badge = `<span class="accent-green">✓ aceito${data.status_code ? ` (HTTP ${data.status_code})` : ''}</span>`;
-    } else if (typeof data.response_body === 'string' && data.response_body.startsWith('skipped:')) {
-      badge = `<span class="text-[color:var(--muted)]">${escapeHtml(data.response_body)}</span>`;
-    } else {
-      badge = `<span class="accent-red">✕ falhou${data.status_code ? ` (HTTP ${data.status_code})` : ''}</span>`;
-    }
-    return `
-      <div>
-        <div class="flex items-center justify-between mb-2">
-          <div class="font-semibold text-sm">${sectionTitle}</div>
-          <div class="text-xs mono">${badge}</div>
-        </div>
-        <div class="mb-2">
-          <div class="text-xs uppercase tracking-wider text-[color:var(--dim)] mb-1">Payload enviado</div>
-          <pre class="mono text-xs bg-[color:var(--bg)] border border-[color:var(--border)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">${escapeHtml(formatJson(data.payload_sent) || '—')}</pre>
-        </div>
-        <div>
-          <div class="text-xs uppercase tracking-wider text-[color:var(--dim)] mb-1">Resposta</div>
-          <pre class="mono text-xs bg-[color:var(--bg)] border border-[color:var(--border)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">${escapeHtml(formatJson(data.response_body) || '—')}</pre>
-        </div>
-      </div>
-    `;
-  }
-
-  function formatJson(raw) {
-    if (raw == null || raw === '') return '';
-    if (typeof raw === 'object') return JSON.stringify(raw, null, 2);
-    try { return JSON.stringify(JSON.parse(raw), null, 2); }
-    catch (_) { return String(raw); }
   }
 
   function closeModal() {
@@ -542,7 +523,7 @@
     currentDays = days;
     await Promise.all([
       loadFunnel(days),
-      loadLeads(days),
+      loadLeadJourneys(days),
       loadHealth(),
     ]);
   }

@@ -45,6 +45,10 @@ export async function onRequestPost(context) {
     const cidade = cleanStr(body.cidade, 120);
     const uf = cleanStr(body.uf, 4);
     const distance = cleanInt(body.distance_m);
+    // Contato do lead (PII fica só no D1 do recipient; ao Meta vai hasheado via /tracker).
+    const nome = cleanStr(body.nome, 160);
+    const email = cleanStr(body.email, 200);
+    const telefone = cleanStr(body.telefone, 40);
     const reachedResult = viability ? 1 : 0;
     const contactClicked = body.contact_clicked ? 1 : 0;
     const leadSubmitted = body.lead_submitted ? 1 : 0;
@@ -54,8 +58,8 @@ export async function onRequestPost(context) {
       INSERT INTO funnel_progress (
         session_id, step, uso, tipo, cep, bairro, cidade, uf,
         viability, distance_m, reached_result, contact_clicked, lead_submitted,
-        is_bot, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        nome, email, telefone, is_bot, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(session_id) DO UPDATE SET
         step            = excluded.step,
         uso             = COALESCE(excluded.uso, funnel_progress.uso),
@@ -69,12 +73,15 @@ export async function onRequestPost(context) {
         reached_result  = MAX(funnel_progress.reached_result, excluded.reached_result),
         contact_clicked = MAX(funnel_progress.contact_clicked, excluded.contact_clicked),
         lead_submitted  = MAX(funnel_progress.lead_submitted, excluded.lead_submitted),
+        nome            = COALESCE(excluded.nome, funnel_progress.nome),
+        email           = COALESCE(excluded.email, funnel_progress.email),
+        telefone        = COALESCE(excluded.telefone, funnel_progress.telefone),
         is_bot          = excluded.is_bot,
         updated_at      = excluded.updated_at
     `).bind(
       sessionId, step, uso, tipo, cep, bairro, cidade, uf,
       viability, distance, reachedResult, contactClicked, leadSubmitted,
-      isBot, now, now
+      nome, email, telefone, isBot, now, now
     ).run();
 
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });

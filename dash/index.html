@@ -43,6 +43,11 @@
   .badge-qual { background:#dcfce7; color:#166534; }
   .badge-contato { background:#fef3c7; color:#92400e; }
   .badge-inviab { background:#fee2e2; color:#991b1b; }
+  .badge-fb { background:#dbeafe; color:#1e40af; }
+  .badge-ig { background:#fce7f3; color:#9d174f; }
+  .badge-wa { background:#dcfce7; color:#166534; }
+  .badge-google { background:#fef3c7; color:#92400e; }
+  .badge-direto { background:#f4f4f5; color:#52525b; }
 </style>
 </head>
 <body>
@@ -219,11 +224,14 @@
               <th class="text-left py-2 pr-4">Contato</th>
               <th class="text-left py-2 pr-4">Caminho</th>
               <th class="text-left py-2 pr-4">Região</th>
-              <th class="text-center py-2">WhatsApp</th>
+              <th class="text-center py-2 pr-4">WhatsApp</th>
+              <th class="text-left py-2 pr-4">Origem</th>
+              <th class="text-left py-2 pr-4">Campanha</th>
+              <th class="text-left py-2">Anúncio</th>
             </tr>
           </thead>
           <tbody id="leads-tbody">
-            <tr><td colspan="6" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+            <tr><td colspan="9" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
           </tbody>
         </table>
       </div>
@@ -459,6 +467,25 @@
     return l.bairro || loc || '—';
   }
 
+  // Badge de origem a partir da UTM (utm_source + utm_medium).
+  function originBadge(l) {
+    const src = (l.utm_source || '').toLowerCase();
+    const medium = (l.utm_medium || '').toLowerCase();
+    let label, cls;
+    if (src === 'fb' || src === 'facebook')        { label = 'Facebook';      cls = 'badge-fb'; }
+    else if (src === 'ig' || src === 'instagram')  { label = 'Instagram';     cls = 'badge-ig'; }
+    else if (src === 'whatsapp' || src === 'wa')   { label = 'WhatsApp';      cls = 'badge-wa'; }
+    else if (src === 'google')                     { label = 'Google';        cls = 'badge-google'; }
+    else if (src === 'an')                         { label = 'Audience Net';  cls = 'badge-fb'; }
+    else if (src === 'msg' || src === 'messenger') { label = 'Messenger';     cls = 'badge-fb'; }
+    else if (!src)                                 { label = 'Direto';        cls = 'badge-direto'; }
+    else                                           { label = l.utm_source;    cls = 'badge-direto'; }
+    const tag = medium === 'paid'
+      ? ' <span class="text-[10px] text-[color:var(--muted)]">pago</span>'
+      : (medium ? ' <span class="text-[10px] text-[color:var(--muted)]">orgânico</span>' : '');
+    return `<span class="badge ${cls}">${escapeHtml(label)}</span>${tag}`;
+  }
+
   // -------- Origem dos leads (UTMs) --------
   async function loadLeadUtms(days) {
     const d = await fetchJson(`/api/lead-utms?days=${days}`);
@@ -486,17 +513,20 @@
     const tbody = qs('#leads-tbody');
     const rows = data.leads || [];
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead cadastrado nesta janela.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead cadastrado nesta janela.</td></tr>';
       return;
     }
     tbody.innerHTML = rows.map((l, i) => `
       <tr class="row-hover border-b border-[color:var(--border)] cursor-pointer" data-idx="${i}">
-        <td class="py-2 pr-4 text-[color:var(--dim)]">${fmtDate(l.updated_at)}</td>
+        <td class="py-2 pr-4 text-[color:var(--dim)] whitespace-nowrap">${fmtDate(l.updated_at)}</td>
         <td class="py-2 pr-4">${escapeHtml(l.nome || '—')}</td>
         <td class="py-2 pr-4 mono text-xs">${escapeHtml(l.telefone || l.email || '—')}</td>
         <td class="py-2 pr-4">${pathBadge(l.viability)}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(regiao(l))}</td>
-        <td class="py-2 text-center">${l.contact_clicked ? '<span class="accent-green">✓</span>' : '<span class="text-[color:var(--muted)]">—</span>'}</td>
+        <td class="py-2 pr-4 text-center">${l.contact_clicked ? '<span class="accent-green">✓</span>' : '<span class="text-[color:var(--muted)]">—</span>'}</td>
+        <td class="py-2 pr-4 whitespace-nowrap">${originBadge(l)}</td>
+        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_campaign || '—')}</td>
+        <td class="py-2 text-[color:var(--dim)]">${escapeHtml(l.utm_content || '—')}</td>
       </tr>
     `).join('');
     qsa('#leads-tbody tr[data-idx]').forEach(row => {
@@ -534,9 +564,11 @@
         kv('CEP', escapeHtml(l.cep || '—')),
       ]),
       grupo('Origem', [
-        kv('Origem (utm_source)', escapeHtml(l.utm_source || '(direto)')),
-        kv('Campanha', escapeHtml(l.utm_campaign || '—')),
+        kv('Origem', originBadge(l)),
         kv('Meio', escapeHtml(l.utm_medium || '—')),
+        kv('Campanha', escapeHtml(l.utm_campaign || '—')),
+        kv('Anúncio', escapeHtml(l.utm_content || '—')),
+        kv('Conjunto', escapeHtml(l.utm_term || '—')),
       ]),
     ].join('');
     const modal = qs('#details-modal');

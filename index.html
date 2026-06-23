@@ -2939,8 +2939,9 @@ function verificar() {
         var msgM = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\nOi! Fiz a verificação no site, mas não deu pra confirmar a cobertura automático. Podem checar pra mim?\n\n' + msgBase());
         var waM = document.getElementById('wa-manual');
         waM.href = 'https://wa.me/' + WA + '?text=' + msgM;
-        // Lead só com atribuição (sem PII) no clique do WhatsApp — idempotente.
-        waM.onclick = function () { fireLead({}); };
+        // Contato (sem PII) no clique do WhatsApp — aqui a pessoa só foi
+        // direcionada pro WhatsApp, sem enviar nome/e-mail.
+        waM.onclick = function () { fireContato({}); };
         goTo('s-manual');
         btn.innerHTML = 'Verificar cobertura →';
         btn.disabled = false;
@@ -2964,21 +2965,21 @@ function verificar() {
     }, 400);
   });
 }
-// Dispara o evento Lead: pixel (navegador) + /tracker (CAPI server-side),
-// deduplicados pelo mesmo event_id. As chaves de PII (em/fn/ln/ph) precisam
-// ser exatamente essas — o /tracker faz hash/normalização.
-function fireLead(userData) {
+// Dispara um evento de conversão: pixel (navegador) + /tracker (CAPI
+// server-side), deduplicados pelo mesmo event_id. As chaves de PII
+// (em/fn/ln/ph) precisam ser exatamente essas — o /tracker faz hash/normalização.
+function fireEvent(eventName, userData) {
   var eventId = (crypto.randomUUID && crypto.randomUUID()) ||
     (Date.now() + '-' + Math.random().toString(36).slice(2));
   var eventTime = Math.floor(Date.now() / 1000);
-  try { if (window.fbq) fbq('track', 'Lead', {}, { eventID: eventId }); } catch (_) {}
+  try { if (window.fbq) fbq('track', eventName, {}, { eventID: eventId }); } catch (_) {}
   try {
     fetch('/tracker', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       keepalive: true,
       body: JSON.stringify({
-        event_name: 'Lead',
+        event_name: eventName,
         event_id: eventId,
         event_time: eventTime,
         event_source_url: window.location.href,
@@ -2987,6 +2988,13 @@ function fireLead(userData) {
     }).catch(function () {});
   } catch (_) {}
 }
+// Atalhos por etapa do funil:
+//   Lead            → mandou nome + e-mail (evento padrão do Meta)
+//   LeadQualificado → resultado HOT/WARM com nome (evento custom)
+//   Contact         → foi direcionado pro WhatsApp (evento padrão do Meta)
+function fireLead(userData)            { fireEvent('Lead', userData); }
+function fireLeadQualificado(userData) { fireEvent('LeadQualificado', userData); }
+function fireContato(userData)         { fireEvent('Contact', userData); }
 // Quebra "nome completo" em fn/ln (chaves de Advanced Matching do Meta)
 function splitNome(nome) {
   var parts = (nome || '').trim().split(/\s+/);
@@ -3003,16 +3011,20 @@ function waViabilidade(tipo) {
     return;
   }
   R.nome = nome; R.email = email;
-  // Dispara o Lead antes de abrir o WhatsApp (a página continua aberta).
+  // Dispara os eventos antes de abrir o WhatsApp (a página continua aberta):
+  // Lead (mandou nome+e-mail) + LeadQualificado (HOT/WARM = endereço viável).
   var nm = splitNome(nome);
   var ud = { fn: nm.fn, ln: nm.ln };
   if (email) ud.em = email;
   fireLead(ud);
+  fireLeadQualificado(ud);
   var intro = (tipo === 'hot')
     ? 'Oi! Fiz a verificação no site e *quero contratar*!'
     : 'Oi! Fiz a verificação no site e quero ver a *viabilidade de instalação*.';
   var dLine = (R.dist != null) ? '\n*Distância da rede:* ' + R.dist + 'm' : '';
   var msg = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\n' + intro + '\n\n' + msgBase() + dLine);
+  // Contato: o cliente está sendo direcionado pro WhatsApp.
+  fireContato(ud);
   window.open('https://wa.me/' + WA + '?text=' + msg, '_blank');
 }
 function enviarLead() {

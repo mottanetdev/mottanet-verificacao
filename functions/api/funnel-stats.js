@@ -18,9 +18,12 @@ export async function onRequestGet(context) {
   const since = Math.floor(Date.now() / 1000) - days * 86400;
 
   try {
-    // Visitor baseline (every page load sets a sessions row).
+    // Visitas REAIS = quem carregou a página e rodou o JS (fireFunnel('start')
+    // grava em funnel_progress), excluindo bots. NÃO usar COUNT(sessions): o
+    // middleware grava uma sessão em toda requisição HTML server-side, inclusive
+    // bots/preview/crawlers, o que inflava muito a métrica.
     const visitorsRow = await env.DB.prepare(
-      `SELECT COUNT(*) AS visitors FROM sessions WHERE created_at >= ?`
+      `SELECT COUNT(*) AS visitors FROM funnel_progress WHERE is_bot = 0 AND created_at >= ?`
     ).bind(since).first();
 
     // Funnel stage counts derived from field presence + flags (robust against

@@ -80,7 +80,7 @@
         <div class="card p-5">
           <div class="kpi-label">Visitantes</div>
           <div class="kpi-value mono mt-1" id="kpi-visitors">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Sessões na janela</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Abriram a página (reais, sem bots)</div>
         </div>
         <div class="card p-5">
           <div class="kpi-label">Leads (total)</div>
@@ -369,7 +369,6 @@
     // Funil em barras HTML (largura relativa ao topo, % vs etapa anterior).
     const stages = [
       ['Visitantes',          d.visitors],
-      ['Iniciou o quiz',      f.started],
       ['Respondeu "uso"',     f.answered_uso],
       ['Respondeu "tipo"',    f.answered_tipo],
       ['Informou o CEP',      f.entered_cep],

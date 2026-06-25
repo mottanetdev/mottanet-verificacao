@@ -255,7 +255,13 @@ async function sendToMeta({ body, customData, clientIp, userAgent, fbp, fbc, has
 
   const payload = { data: [eventData] };
 
-  if (env.META_TEST_EVENT_CODE) {
+  // Test Events: only route an event into Meta's "Test Events" stream when the
+  // page was loaded with ?capi_test=1. This keeps live campaign conversions out
+  // of test mode (test events do NOT count as real conversions) while still
+  // letting us verify browser+server deduplication on demand. Set
+  // env.META_TEST_EVENT_CODE to the code shown in Events Manager → Test Events.
+  const isCapiTest = /[?&]capi_test=1(?:&|$)/.test(body.event_source_url || '');
+  if (env.META_TEST_EVENT_CODE && isCapiTest) {
     payload.test_event_code = env.META_TEST_EVENT_CODE;
   }
 

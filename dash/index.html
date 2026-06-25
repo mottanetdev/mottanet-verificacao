@@ -227,11 +227,12 @@
               <th class="text-center py-2 pr-4">WhatsApp</th>
               <th class="text-left py-2 pr-4">Origem</th>
               <th class="text-left py-2 pr-4">Campanha</th>
-              <th class="text-left py-2">Anúncio</th>
+              <th class="text-left py-2 pr-4">Anúncio</th>
+              <th class="py-2"></th>
             </tr>
           </thead>
           <tbody id="leads-tbody">
-            <tr><td colspan="9" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+            <tr><td colspan="10" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
           </tbody>
         </table>
       </div>
@@ -506,7 +507,7 @@
     const tbody = qs('#leads-tbody');
     const rows = data.leads || [];
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead cadastrado nesta janela.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead cadastrado nesta janela.</td></tr>';
       return;
     }
     tbody.innerHTML = rows.map((l, i) => `
@@ -519,7 +520,13 @@
         <td class="py-2 pr-4 text-center">${l.contact_clicked ? '<span class="accent-green">✓</span>' : '<span class="text-[color:var(--muted)]">—</span>'}</td>
         <td class="py-2 pr-4 whitespace-nowrap">${originBadge(l)}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_campaign || '—')}</td>
-        <td class="py-2 text-[color:var(--dim)]">${escapeHtml(l.utm_content || '—')}</td>
+        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_content || '—')}</td>
+        <td class="py-2 text-right">
+          <button class="lead-del text-[color:var(--muted)] hover:text-red-500 transition-colors px-1.5"
+                  data-session="${escapeHtml(l.session_id || '')}"
+                  data-nome="${escapeHtml(l.nome || l.email || 'este lead')}"
+                  title="Excluir lead">🗑</button>
+        </td>
       </tr>
     `).join('');
     qsa('#leads-tbody tr[data-idx]').forEach(row => {
@@ -527,6 +534,37 @@
         openJourney(rows[parseInt(row.getAttribute('data-idx'), 10)]);
       });
     });
+    qsa('#leads-tbody .lead-del').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation(); // não abrir o modal de jornada
+        deleteLead(btn);
+      });
+    });
+  }
+
+  // Exclui um lead (e tudo ligado à sessão) do banco, via /api/delete-lead.
+  async function deleteLead(btn) {
+    const sid = btn.getAttribute('data-session');
+    const nome = btn.getAttribute('data-nome') || 'este lead';
+    if (!sid) { alert('Lead sem sessão — não dá pra excluir automaticamente.'); return; }
+    if (!confirm(`Excluir "${nome}"?\n\nRemove o lead, a jornada e os eventos do banco de dados. Não dá pra desfazer.`)) return;
+    btn.disabled = true;
+    btn.textContent = '…';
+    try {
+      const r = await fetch('/api/delete-lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, session_id: sid }),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok || out.error) throw new Error(out.error || ('HTTP ' + r.status));
+      // Recarrega a lista e o funil para refletir a remoção.
+      await Promise.all([loadLeadJourneys(currentDays), loadFunnel(currentDays)]);
+    } catch (err) {
+      alert('Erro ao excluir: ' + err.message);
+      btn.disabled = false;
+      btn.textContent = '🗑';
+    }
   }
 
   // -------- Modal: jornada do lead --------

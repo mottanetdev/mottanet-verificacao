@@ -20,8 +20,11 @@ export async function onRequestGet(context) {
   const limit = clampInt(url.searchParams.get('limit'), 100, 1, 500);
   const since = Math.floor(Date.now() / 1000) - days * 86400;
 
-  try {
-    const rows = await env.DB.prepare(`
+  // `withSale` seleciona as colunas do pipeline comercial (migration 0018). Se a
+  // migration ainda não foi aplicada, fazemos fallback para NULL — o painel
+  // continua carregando os leads normalmente (status no default, valor vazio),
+  // sem 500. As colunas ativam sozinhas assim que a migration rodar.
+  const query = withSale => `
       SELECT
         e.session_id,
         e.timestamp AS updated_at,
@@ -33,8 +36,7 @@ export async function onRequestGet(context) {
         fp.nome,
         COALESCE(NULLIF(e.raw_email, ''), fp.email) AS email,
         fp.telefone,
-        fp.status,
-        fp.sale_value,
+        ${withSale ? 'fp.status, fp.sale_value,' : 'NULL AS status, NULL AS sale_value,'}
         fp.uso,
         fp.tipo,
         fp.cep,
@@ -56,9 +58,16 @@ export async function onRequestGet(context) {
         AND e.event_name IN ('LeadQualificado', 'LeadNegociacao', 'LeadInviabilidade')
         AND e.timestamp >= ?
       ORDER BY e.timestamp DESC
-      LIMIT ?
-    `).bind(since, limit).all();
+      LIMIT ?`;
 
+  try {
+    let rows;
+    try {
+      rows = await env.DB.prepare(query(true)).bind(since, limit).all();
+    } catch (_) {
+      // Provável "no such column: fp.status" (migration 0018 ainda não aplicada).
+      rows = await env.DB.prepare(query(false)).bind(since, limit).all();
+    }
     return json({ days, leads: rows.results || [] });
   } catch (err) {
     return json({ error: err.message }, 500);

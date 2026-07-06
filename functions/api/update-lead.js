@@ -71,6 +71,10 @@ export async function onRequestPost(context) {
     }
     return json({ ok: true, session_id: sessionId, changes });
   } catch (err) {
+    // Migration 0018 ainda não aplicada → coluna status/sale_value inexistente.
+    if (/no such column/i.test(err.message || '')) {
+      return json({ error: 'Recurso de vendas ainda não ativado no banco (falta aplicar a migration 0018).' }, 400);
+    }
     return json({ error: err.message }, 500);
   }
 }

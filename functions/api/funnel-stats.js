@@ -97,11 +97,16 @@ export async function onRequestGet(context) {
 
     // Vendas + receita na janela: leads marcados como 'venda' pelo comercial
     // (functions/api/update-lead.js). sale_value pode ser NULL → COALESCE p/ 0.
-    const vendasRow = await env.DB.prepare(`
-      SELECT COUNT(*) AS vendas, COALESCE(SUM(sale_value), 0) AS receita
-      FROM funnel_progress
-      WHERE is_bot = 0 AND status = 'venda' AND created_at >= ?
-    `).bind(since).first();
+    // Se a migration 0018 ainda não foi aplicada (colunas status/sale_value
+    // inexistentes), cai no fallback zero — o resto do painel segue normal.
+    let vendasRow = { vendas: 0, receita: 0 };
+    try {
+      vendasRow = await env.DB.prepare(`
+        SELECT COUNT(*) AS vendas, COALESCE(SUM(sale_value), 0) AS receita
+        FROM funnel_progress
+        WHERE is_bot = 0 AND status = 'venda' AND created_at >= ?
+      `).bind(since).first();
+    } catch (_) { /* colunas de venda ainda não existem */ }
 
     const topBairros = await env.DB.prepare(`
       SELECT bairro AS label, cidade, COUNT(*) AS count

@@ -33,6 +33,8 @@ export async function onRequestGet(context) {
         fp.nome,
         COALESCE(NULLIF(e.raw_email, ''), fp.email) AS email,
         fp.telefone,
+        fp.status,
+        fp.sale_value,
         fp.uso,
         fp.tipo,
         fp.cep,

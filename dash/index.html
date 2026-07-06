@@ -32,6 +32,7 @@
   .accent-purple { color: var(--accent-purple); }
   .range-btn { padding: 0.375rem 0.75rem; font-size: 0.8125rem; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; color: var(--dim); }
   .range-btn.active { background: var(--text); color: #fff; border-color: var(--text); }
+  .range-btn:disabled { opacity: .4; cursor: not-allowed; }
   .utm-tab { padding: 0.4rem 0.8rem; font-size: 0.8125rem; border-bottom: 2px solid transparent; color: var(--dim); cursor: pointer; }
   .utm-tab.active { color: var(--text); border-color: var(--accent-blue); }
   .row-hover:hover { background: #fafafa; }
@@ -76,7 +77,7 @@
 
     <!-- KPIs -->
     <section class="fade-in">
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
         <div class="card p-5">
           <div class="kpi-label">Visitantes</div>
           <div class="kpi-value mono mt-1" id="kpi-visitors">—</div>
@@ -106,6 +107,16 @@
           <div class="kpi-label">Taxa de conversão</div>
           <div class="kpi-value mono mt-1" id="kpi-conv">—</div>
           <div class="text-xs text-[color:var(--muted)] mt-1">Leads / visitantes</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Vendas</div>
+          <div class="kpi-value mono accent-green mt-1" id="kpi-vendas">—</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Leads marcados como Venda</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Receita</div>
+          <div class="kpi-value mono accent-green mt-1" id="kpi-receita">—</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Soma dos valores de venda</div>
         </div>
       </div>
     </section>
@@ -209,11 +220,20 @@
 
     <!-- Leads cadastrados (com jornada) -->
     <section class="card p-5 fade-in">
-      <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
         <div>
           <div class="font-semibold">Leads cadastrados</div>
           <div class="text-xs text-[color:var(--muted)]">Quem preencheu os dados. Clique numa linha para ver a jornada completa.</div>
         </div>
+        <label class="text-xs text-[color:var(--dim)] flex items-center gap-2">
+          Caminho:
+          <select id="lead-path-filter" class="border border-[color:var(--border)] rounded-lg px-2 py-1 text-sm bg-[color:var(--card)] text-[color:var(--text)]">
+            <option value="all">Todos</option>
+            <option value="hot">Qualificado</option>
+            <option value="warm">Negociação</option>
+            <option value="cold">Inviabilidade</option>
+          </select>
+        </label>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -223,6 +243,8 @@
               <th class="text-left py-2 pr-4">Nome</th>
               <th class="text-left py-2 pr-4">Contato</th>
               <th class="text-left py-2 pr-4">Caminho</th>
+              <th class="text-left py-2 pr-4">Status</th>
+              <th class="text-left py-2 pr-4">Valor</th>
               <th class="text-left py-2 pr-4">Região</th>
               <th class="text-center py-2 pr-4">WhatsApp</th>
               <th class="text-left py-2 pr-4">Origem</th>
@@ -232,9 +254,17 @@
             </tr>
           </thead>
           <tbody id="leads-tbody">
-            <tr><td colspan="10" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+            <tr><td colspan="12" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
           </tbody>
         </table>
+      </div>
+      <div id="leads-pager" class="flex items-center justify-between mt-3 text-xs text-[color:var(--dim)] hidden">
+        <span id="leads-count"></span>
+        <div class="flex items-center gap-2">
+          <button id="leads-prev" class="range-btn">◀ Anterior</button>
+          <span id="leads-page-info" class="mono"></span>
+          <button id="leads-next" class="range-btn">Próxima ▶</button>
+        </div>
       </div>
     </section>
 
@@ -342,12 +372,26 @@
   // -------- Helpers --------
   const fetchJson = path => fetch(`${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`).then(r => r.json());
   const fmtInt = n => new Intl.NumberFormat('pt-BR').format(Number(n || 0));
+  const fmtBRL = n => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(n || 0));
   const pct = n => (Number(n || 0) * 100).toFixed(0) + '%';
   const fmtDate = ts => new Date(Number(ts) * 1000).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const USO_PT  = { jogos: 'Jogos', trabalho: 'Trabalho', streaming: 'Streaming', geral: 'Uso geral' };
   const TIPO_PT = { residencial: 'Residencial', empresarial: 'Empresarial' };
   const VIAB_PT = { hot: 'Viável (HOT)', warm: 'Quase (WARM)', cold: 'Sem cobertura', manual: 'Manual' };
+
+  // Pipeline comercial editável (funnel_progress.status). A ordem é a do funil.
+  const STATUS_OPTS = [
+    ['novo',        'Novo'],
+    ['qualificado', 'Qualificado'],
+    ['negociacao',  'Em negociação'],
+    ['venda',       'Venda'],
+    ['perdido',     'Perdido'],
+  ];
+  const STATUS_PT = Object.fromEntries(STATUS_OPTS);
+  // Default do status quando o comercial ainda não mexeu (status NULL no banco),
+  // derivado do caminho do quiz.
+  const statusDefault = viab => (viab === 'hot' ? 'qualificado' : viab === 'warm' ? 'negociacao' : 'novo');
   const PALETTE = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
 
   // -------- Funnel + quiz stats --------
@@ -366,6 +410,10 @@
     qs('#kpi-qual').textContent   = fmtInt(byPath['hot']  || 0);
     qs('#kpi-negoc').textContent  = fmtInt(byPath['warm'] || 0);
     qs('#kpi-inviab').textContent = fmtInt(byPath['cold'] || 0);
+
+    // Vendas + receita (pipeline comercial).
+    qs('#kpi-vendas').textContent  = fmtInt(d.vendas);
+    qs('#kpi-receita').textContent = fmtBRL(d.receita);
 
     // Funil em barras HTML (largura relativa ao topo, % vs etapa anterior).
     const stages = [
@@ -502,20 +550,61 @@
     `).join('');
   }
 
+  // Estado da lista de leads (filtro por caminho + paginação client-side).
+  let leadRows = [];
+  let leadPathFilter = 'all';
+  let leadPage = 1;
+  const LEADS_PER_PAGE = 12;
+
   async function loadLeadJourneys(days) {
     const data = await fetchJson(`/api/lead-journeys?days=${days}&limit=200`);
+    leadRows = data.leads || [];
+    leadPage = 1;
+    renderLeads();
+  }
+
+  const filteredLeads = () =>
+    leadPathFilter === 'all' ? leadRows : leadRows.filter(l => l.viability === leadPathFilter);
+
+  function renderLeads() {
     const tbody = qs('#leads-tbody');
-    const rows = data.leads || [];
+    const pager = qs('#leads-pager');
+    const rows = filteredLeads();
+
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="10" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead cadastrado nesta janela.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead nesta janela.</td></tr>';
+      pager.classList.add('hidden');
       return;
     }
-    tbody.innerHTML = rows.map((l, i) => `
+
+    const totalPages = Math.ceil(rows.length / LEADS_PER_PAGE);
+    if (leadPage > totalPages) leadPage = totalPages;
+    if (leadPage < 1) leadPage = 1;
+    const start = (leadPage - 1) * LEADS_PER_PAGE;
+    const pageRows = rows.slice(start, start + LEADS_PER_PAGE);
+
+    const statusSelect = l => {
+      const cur = l.status || statusDefault(l.viability);
+      const opts = STATUS_OPTS.map(([v, t]) =>
+        `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('');
+      const venda = cur === 'venda' ? ' accent-green font-semibold' : '';
+      return `<select class="lead-status border border-[color:var(--border)] rounded-lg px-2 py-1 text-xs bg-[color:var(--card)] text-[color:var(--text)]${venda}"
+                data-session="${escapeHtml(l.session_id || '')}">${opts}</select>`;
+    };
+    const valueInput = l =>
+      `<input class="lead-value w-24 border border-[color:var(--border)] rounded-lg px-2 py-1 text-xs bg-[color:var(--card)] text-[color:var(--text)] mono"
+              type="number" min="0" step="0.01" inputmode="decimal" placeholder="R$"
+              value="${l.sale_value != null ? l.sale_value : ''}"
+              data-session="${escapeHtml(l.session_id || '')}">`;
+
+    tbody.innerHTML = pageRows.map((l, i) => `
       <tr class="row-hover border-b border-[color:var(--border)] cursor-pointer" data-idx="${i}">
         <td class="py-2 pr-4 text-[color:var(--dim)] whitespace-nowrap">${fmtDate(l.updated_at)}</td>
         <td class="py-2 pr-4">${escapeHtml(l.nome || '—')}</td>
         <td class="py-2 pr-4 mono text-xs">${escapeHtml(l.telefone || l.email || '—')}</td>
         <td class="py-2 pr-4">${pathBadge(l.viability)}</td>
+        <td class="py-2 pr-4">${statusSelect(l)}</td>
+        <td class="py-2 pr-4">${valueInput(l)}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(regiao(l))}</td>
         <td class="py-2 pr-4 text-center">${l.contact_clicked ? '<span class="accent-green">✓</span>' : '<span class="text-[color:var(--muted)]">—</span>'}</td>
         <td class="py-2 pr-4 whitespace-nowrap">${originBadge(l)}</td>
@@ -529,17 +618,65 @@
         </td>
       </tr>
     `).join('');
+
+    // Abrir a jornada ao clicar na linha (menos nos controles editáveis).
     qsa('#leads-tbody tr[data-idx]').forEach(row => {
       row.addEventListener('click', () => {
-        openJourney(rows[parseInt(row.getAttribute('data-idx'), 10)]);
+        openJourney(pageRows[parseInt(row.getAttribute('data-idx'), 10)]);
       });
     });
+    // Status editável.
+    qsa('#leads-tbody .lead-status').forEach(sel => {
+      sel.addEventListener('click', e => e.stopPropagation());
+      sel.addEventListener('change', e => {
+        e.stopPropagation();
+        saveLead(sel.getAttribute('data-session'), { status: sel.value });
+      });
+    });
+    // Valor da venda editável.
+    qsa('#leads-tbody .lead-value').forEach(inp => {
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('change', e => {
+        e.stopPropagation();
+        const raw = inp.value.trim();
+        saveLead(inp.getAttribute('data-session'), { sale_value: raw === '' ? null : Number(raw) });
+      });
+    });
+    // Excluir.
     qsa('#leads-tbody .lead-del').forEach(btn => {
       btn.addEventListener('click', e => {
         e.stopPropagation(); // não abrir o modal de jornada
         deleteLead(btn);
       });
     });
+
+    // Paginação.
+    qs('#leads-count').textContent = `${fmtInt(rows.length)} lead${rows.length === 1 ? '' : 's'}`;
+    qs('#leads-page-info').textContent = `Página ${leadPage} de ${totalPages}`;
+    qs('#leads-prev').disabled = leadPage <= 1;
+    qs('#leads-next').disabled = leadPage >= totalPages;
+    pager.classList.remove('hidden');
+  }
+
+  // Salva status e/ou valor de um lead via /api/update-lead e atualiza o painel.
+  async function saveLead(sessionId, patch) {
+    if (!sessionId) { alert('Lead sem sessão — não dá pra salvar.'); return; }
+    try {
+      const r = await fetch('/api/update-lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, session_id: sessionId, ...patch }),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok || out.error) throw new Error(out.error || ('HTTP ' + r.status));
+      // Reflete localmente (todas as linhas da mesma sessão) e atualiza KPIs.
+      leadRows.forEach(l => { if (l.session_id === sessionId) Object.assign(l, patch); });
+      renderLeads();
+      loadFunnel(currentDays);
+    } catch (err) {
+      alert('Erro ao salvar: ' + err.message);
+      renderLeads(); // volta ao valor anterior
+    }
   }
 
   // Exclui um lead (e tudo ligado à sessão) do banco, via /api/delete-lead.
@@ -579,6 +716,10 @@
         kv('Nome', escapeHtml(l.nome || '—')),
         kv('E-mail', escapeHtml(l.email || '—')),
         kv('Telefone', escapeHtml(l.telefone || '—')),
+      ]),
+      grupo('Comercial', [
+        kv('Status', escapeHtml(STATUS_PT[l.status || statusDefault(l.viability)] || '—')),
+        kv('Valor da venda', l.sale_value != null ? fmtBRL(l.sale_value) : '—'),
       ]),
       grupo('Resultado', [
         kv('Caminho', pathBadge(l.viability)),
@@ -663,6 +804,15 @@
       renderUtm();
     });
   });
+
+  // Filtro por caminho + paginação da lista de leads.
+  qs('#lead-path-filter').addEventListener('change', e => {
+    leadPathFilter = e.target.value;
+    leadPage = 1;
+    renderLeads();
+  });
+  qs('#leads-prev').addEventListener('click', () => { leadPage--; renderLeads(); });
+  qs('#leads-next').addEventListener('click', () => { leadPage++; renderLeads(); });
 
   qs('#modal-close').addEventListener('click', closeModal);
   qs('#details-modal').addEventListener('click', e => {

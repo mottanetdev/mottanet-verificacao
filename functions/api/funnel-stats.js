@@ -95,6 +95,14 @@ export async function onRequestGet(context) {
       GROUP BY label ORDER BY count DESC
     `).bind(since).all();
 
+    // Vendas + receita na janela: leads marcados como 'venda' pelo comercial
+    // (functions/api/update-lead.js). sale_value pode ser NULL → COALESCE p/ 0.
+    const vendasRow = await env.DB.prepare(`
+      SELECT COUNT(*) AS vendas, COALESCE(SUM(sale_value), 0) AS receita
+      FROM funnel_progress
+      WHERE is_bot = 0 AND status = 'venda' AND created_at >= ?
+    `).bind(since).first();
+
     const topBairros = await env.DB.prepare(`
       SELECT bairro AS label, cidade, COUNT(*) AS count
       FROM funnel_progress
@@ -122,6 +130,8 @@ export async function onRequestGet(context) {
       viability: viabilityDist.results || [],
       leads_total: Number(leadsTotalRow?.total || 0),
       leads_by_path: leadsByPath.results || [],
+      vendas: Number(vendasRow?.vendas || 0),
+      receita: Number(vendasRow?.receita || 0),
       whatsapp: {
         reached,
         contacted,

@@ -99,13 +99,16 @@ export async function onRequestGet(context) {
     // (functions/api/update-lead.js). sale_value pode ser NULL → COALESCE p/ 0.
     // Se a migration 0018 ainda não foi aplicada (colunas status/sale_value
     // inexistentes), cai no fallback zero — o resto do painel segue normal.
+    // Total (running) — NÃO filtra por created_at: uma venda pode ser marcada a
+    // qualquer momento, inclusive num lead antigo. Contar só as da janela faria a
+    // venda "sumir" do KPI. Aqui é o total acumulado de vendas marcadas.
     let vendasRow = { vendas: 0, receita: 0 };
     try {
       vendasRow = await env.DB.prepare(`
         SELECT COUNT(*) AS vendas, COALESCE(SUM(sale_value), 0) AS receita
         FROM funnel_progress
-        WHERE is_bot = 0 AND status = 'venda' AND created_at >= ?
-      `).bind(since).first();
+        WHERE is_bot = 0 AND status = 'venda'
+      `).first();
     } catch (_) { /* colunas de venda ainda não existem */ }
 
     const topBairros = await env.DB.prepare(`

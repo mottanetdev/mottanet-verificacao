@@ -111,12 +111,12 @@
         <div class="card p-5">
           <div class="kpi-label">Vendas</div>
           <div class="kpi-value mono accent-green mt-1" id="kpi-vendas">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Leads marcados como Venda</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Marcados como Venda (total)</div>
         </div>
         <div class="card p-5">
           <div class="kpi-label">Receita</div>
           <div class="kpi-value mono accent-green mt-1" id="kpi-receita">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Soma dos valores de venda</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Soma das vendas (total)</div>
         </div>
       </div>
     </section>
@@ -639,7 +639,12 @@
       inp.addEventListener('change', e => {
         e.stopPropagation();
         const raw = inp.value.trim();
-        saveLead(inp.getAttribute('data-session'), { sale_value: raw === '' ? null : Number(raw) });
+        const val = raw === '' ? null : Number(raw);
+        // Digitou um valor de venda → marca como Venda automaticamente (é o que
+        // o comercial espera: pôr o valor = fechou a venda). Assim entra no KPI.
+        const patch = { sale_value: val };
+        if (val != null && val > 0) patch.status = 'venda';
+        saveLead(inp.getAttribute('data-session'), patch);
       });
     });
     // Excluir.

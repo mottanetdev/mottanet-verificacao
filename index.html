@@ -2965,9 +2965,10 @@ function verificar() {
         var msgM = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\nOi! Fiz a verificação no site, mas não deu pra confirmar a cobertura automático. Podem checar pra mim?\n\n' + msgBase());
         var waM = document.getElementById('wa-manual');
         waM.href = 'https://wa.me/' + WA + '?text=' + msgM;
-        // Contato (sem PII) no clique do WhatsApp — caminho manual (CEP não
-        // confirmado automaticamente), sem formulário de dados.
-        waM.onclick = function () { fireContato({}, { lead_type: 'manual' }); fireFunnel({ step: 'contact', contact_clicked: 1 }); };
+        // Caminho manual (CEP não confirmado): só registra a jornada interna no
+        // clique do WhatsApp. O contato é rastreado pela Tintim — sem evento de
+        // pixel aqui, pra não inflar o Meta.
+        waM.onclick = function () { fireFunnel({ step: 'contact', contact_clicked: 1 }); };
         fireFunnel(funnelResultado('manual', null));
         goTo('s-manual');
         btn.innerHTML = 'Verificar cobertura →';
@@ -3020,11 +3021,10 @@ function fireEvent(eventName, userData, customData) {
     }).catch(function () {});
   } catch (_) {}
 }
-// Atalhos. O parâmetro `lead_type` identifica o caminho do quiz
-// (qualificado / negociacao / inviabilidade / manual) e vira regra das
-// Conversões Personalizadas no Meta. Lead e Contact são eventos PADRÃO.
-function fireLead(userData, customData)    { fireEvent('Lead', userData, customData); }
-function fireContato(userData, customData) { fireEvent('Contact', userData, customData); }
+// Único evento de conversão enviado ao Meta/GA4: `Lead` (padrão). O parâmetro
+// `lead_type` (qualificado/negociacao/inviabilidade) segue junto p/ segmentação,
+// sem inflar o pixel com eventos extras — contato/qualificação/venda vêm da Tintim.
+function fireLead(userData, customData) { fireEvent('Lead', userData, customData); }
 
 // Captura da jornada (interno, só grava no D1 via /funnel — NÃO dispara
 // Meta/GA4). Envia um "patch" parcial; o servidor faz upsert por sessão.
@@ -3075,18 +3075,13 @@ function waViabilidade(tipo) {
   // Caminho do quiz → parâmetro lead_type: HOT = qualificado, WARM = negociacao.
   var caminho = (tipo === 'hot') ? 'qualificado' : 'negociacao';
   var cd = { lead_type: caminho };
-  // Eventos por caminho (auto-registram no Meta, sem Conversão Personalizada).
-  var leadEvt    = (tipo === 'hot') ? 'LeadQualificado'    : 'LeadNegociacao';
-  var contatoEvt = (tipo === 'hot') ? 'ContactQualificado' : 'ContactNegociacao';
-  // Dispara, nesta ordem: Lead agregado + Lead por caminho, depois Contact
-  // agregado + Contact por caminho (todos com o lead_type), antes do WhatsApp.
+  // Pixel enxuto: só o evento padrão `Lead` vai pro Meta/GA4 (com lead_type). O
+  // contato/qualificação/venda são rastreados pela Tintim — nada de eventos por
+  // caminho aqui, pra não inflar o pixel. A jornada interna segue no fireFunnel.
   var nm = splitNome(nome);
   var ud = { fn: nm.fn, ln: nm.ln, ph: tel };
   if (email) ud.em = email;
   fireLead(ud, cd);
-  fireEvent(leadEvt, ud, cd);
-  fireContato(ud, cd);
-  fireEvent(contatoEvt, ud, cd);
   var intro = (tipo === 'hot')
     ? 'Oi! Fiz a verificação no site e *quero contratar*!'
     : 'Oi! Fiz a verificação no site e quero ver a *viabilidade de instalação*.';
@@ -3105,11 +3100,10 @@ function enviarLead() {
   var nm = splitNome(nome);
   var ud = { fn: nm.fn, ln: nm.ln, ph: tel };
   if (email) ud.em = email;
-  // Caminho COLD = inviabilidade (sem cobertura). Lead agregado + por caminho,
-  // sem Contact (não vai pro WhatsApp).
+  // Caminho COLD = inviabilidade (sem cobertura). Só o evento padrão `Lead`
+  // (com lead_type) vai pro Meta/GA4 — sem eventos por caminho, pra não inflar.
   var cdCold = { lead_type: 'inviabilidade' };
   fireLead(ud, cdCold);
-  fireEvent('LeadInviabilidade', ud, cdCold);
   // Jornada: lead enviado no resultado sem cobertura (COLD).
   fireFunnel({ step: 'lead', lead_submitted: 1, nome: nome, telefone: tel, email: email || undefined });
   goTo('s-confirm');

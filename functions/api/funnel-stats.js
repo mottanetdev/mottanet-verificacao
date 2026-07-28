@@ -72,27 +72,21 @@ export async function onRequestGet(context) {
       WHERE is_bot = 0 AND created_at >= ? AND viability IN ('hot','warm')
     `).bind(since).first();
 
-    // Total de leads e leads por caminho — contados POR ENVIO no event_log
-    // (cada envio dispara 1 evento Lead + 1 evento por caminho). Não usar
-    // funnel_progress aqui: ele guarda 1 linha por sessão e seria sobrescrito
-    // se o mesmo navegador enviar mais de uma vez.
+    // Total de leads e leads por caminho — da jornada interna (funnel_progress,
+    // lead_submitted=1), NÃO do event_log. O pixel foi enxugado (só PageView+Lead
+    // vão pro Meta), então os eventos por caminho não existem mais. Mesmo padrão
+    // da api/lead-utms.js; fica alinhado ao estágio "Virou lead" do funil.
     const leadsTotalRow = await env.DB.prepare(`
-      SELECT COUNT(*) AS total FROM event_log
-      WHERE is_bot = 0 AND event_name = 'Lead' AND timestamp >= ?
+      SELECT COUNT(*) AS total FROM funnel_progress
+      WHERE is_bot = 0 AND lead_submitted = 1 AND created_at >= ?
     `).bind(since).first();
 
     const leadsByPath = await env.DB.prepare(`
-      SELECT
-        CASE event_name
-          WHEN 'LeadQualificado'   THEN 'hot'
-          WHEN 'LeadNegociacao'    THEN 'warm'
-          WHEN 'LeadInviabilidade' THEN 'cold'
-        END AS label,
-        COUNT(*) AS count
-      FROM event_log
-      WHERE is_bot = 0 AND timestamp >= ?
-        AND event_name IN ('LeadQualificado', 'LeadNegociacao', 'LeadInviabilidade')
-      GROUP BY label ORDER BY count DESC
+      SELECT viability AS label, COUNT(*) AS count
+      FROM funnel_progress
+      WHERE is_bot = 0 AND lead_submitted = 1 AND created_at >= ?
+        AND viability IS NOT NULL
+      GROUP BY viability ORDER BY count DESC
     `).bind(since).all();
 
     // Vendas + receita na janela: leads marcados como 'venda' pelo comercial

@@ -1,11 +1,11 @@
 // GET /api/lead-journeys?key=...&days=30&limit=100
 //
-// Lista de "leads cadastrados" — UMA linha por ENVIO (não por visitante). Fonte:
-// event_log nos eventos por caminho (LeadQualificado/LeadNegociacao/
-// LeadInviabilidade), que disparam exatamente uma vez por envio e já carregam o
-// caminho no nome. Faz JOIN com funnel_progress (jornada/contato do quiz) e com
-// sessions (origem/UTM). Assim cada envio conta separado mesmo no mesmo
-// navegador (funnel_progress guarda 1 linha por sessão e seria sobrescrito).
+// Lista de "leads cadastrados" — UMA linha por VISITANTE que enviou os dados.
+// Fonte: funnel_progress (jornada do quiz, gravada por /funnel — NÃO depende de
+// evento de pixel), filtrando `lead_submitted = 1`. JOIN com sessions p/ a
+// origem/UTM. Mesmo padrão da api/lead-utms.js. (Antes lia os eventos por caminho
+// do event_log; migramos p/ funnel_progress ao enxugar o pixel — só PageView+Lead
+// vão pro Meta agora, então os eventos por caminho não existem mais.)
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -26,15 +26,11 @@ export async function onRequestGet(context) {
   // sem 500. As colunas ativam sozinhas assim que a migration rodar.
   const query = withSale => `
       SELECT
-        e.session_id,
-        e.timestamp AS updated_at,
-        CASE e.event_name
-          WHEN 'LeadQualificado'   THEN 'hot'
-          WHEN 'LeadNegociacao'    THEN 'warm'
-          WHEN 'LeadInviabilidade' THEN 'cold'
-        END AS viability,
+        fp.session_id,
+        fp.updated_at,
+        fp.viability,
         fp.nome,
-        COALESCE(NULLIF(e.raw_email, ''), fp.email) AS email,
+        fp.email,
         fp.telefone,
         ${withSale ? 'fp.status, fp.sale_value,' : 'NULL AS status, NULL AS sale_value,'}
         fp.uso,
@@ -51,13 +47,12 @@ export async function onRequestGet(context) {
         s.utm_content,
         s.utm_term,
         s.landing_url
-      FROM event_log e
-      LEFT JOIN funnel_progress fp ON e.session_id = fp.session_id
-      LEFT JOIN sessions s ON e.session_id = s.session_id
-      WHERE e.is_bot = 0
-        AND e.event_name IN ('LeadQualificado', 'LeadNegociacao', 'LeadInviabilidade')
-        AND e.timestamp >= ?
-      ORDER BY e.timestamp DESC
+      FROM funnel_progress fp
+      LEFT JOIN sessions s ON fp.session_id = s.session_id
+      WHERE fp.is_bot = 0
+        AND fp.lead_submitted = 1
+        AND fp.created_at >= ?
+      ORDER BY fp.updated_at DESC
       LIMIT ?`;
 
   try {

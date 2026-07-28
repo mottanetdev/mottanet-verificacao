@@ -2616,6 +2616,10 @@ const REDE = [
 [-25.49640,-49.30464]
 ];
 var WA = "5541935004196";
+// Link rastreável da Tintim (redireciona pro WhatsApp e registra o clique). A
+// mensagem dinâmica do lead vai no ?text= (mesma que ia no wa.me). WA fica
+// definido só como fallback caso precise reverter pro wa.me direto.
+var TINTIM_WA = "https://tintim.link/whatsapp/c9546b90-90cf-4c06-80e1-27bb025a3210/ed66c47d-6909-4972-acb6-ad8357e21251/";
 var HOT_M  = 150;
 var WARM_M = 250;
 var R = {uso:null,tipo:null,score:0,cep:null,lat:null,lon:null,dist:null,bairro:null,cidade:null,uf:null,nome:null,tel:null,email:null};
@@ -2964,7 +2968,7 @@ function verificar() {
         document.getElementById('cep-manual').textContent = R.cep || '';
         var msgM = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\nOi! Fiz a verificação no site, mas não deu pra confirmar a cobertura automático. Podem checar pra mim?\n\n' + msgBase());
         var waM = document.getElementById('wa-manual');
-        waM.href = 'https://wa.me/' + WA + '?text=' + msgM;
+        waM.href = TINTIM_WA + '?text=' + msgM;
         // Caminho manual (CEP não confirmado): só registra a jornada interna no
         // clique do WhatsApp. O contato é rastreado pela Tintim — sem evento de
         // pixel aqui, pra não inflar o Meta.
@@ -3089,7 +3093,7 @@ function waViabilidade(tipo) {
   var msg = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\n' + intro + '\n\n' + msgBase() + dLine);
   // Jornada: mandou nome (lead) e foi direcionado pro WhatsApp (contato).
   fireFunnel({ step: 'contact', contact_clicked: 1, lead_submitted: 1, nome: nome, telefone: tel, email: email || undefined });
-  window.open('https://wa.me/' + WA + '?text=' + msg, '_blank');
+  window.open(TINTIM_WA + '?text=' + msg, '_blank');
 }
 function enviarLead() {
   var nome = document.getElementById('f-nome').value.trim();

@@ -6,6 +6,18 @@
 <title>Mottanet Curitiba</title>
 <link rel="icon" type="image/webp" href="https://mottanet.com.br/wp-content/themes/cidades/assets/img/favicon.webp">
 
+<!-- Google Ads (gtag) — carregado first-party via o proxy /scripts/gtag.js do
+     stack. O `gtag('config', 'AW-...')` já cuida do Vinculador de Conversões
+     (captura o gclid em cookie first-party). A conversão de Lead dispara em
+     fireGoogleAdsLead(), chamada junto do evento Lead. -->
+<script async src="/scripts/gtag.js?id=AW-16495566526"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){ dataLayer.push(arguments); }
+  gtag('js', new Date());
+  gtag('config', 'AW-16495566526');
+</script>
+
 <!-- ===================================================================
      Meta Pixel + CAPI (krob-tracking-stack)
      EDITAR: troque YOUR_META_PIXEL_ID pelo ID numérico do seu Pixel.
@@ -3030,6 +3042,22 @@ function fireEvent(eventName, userData, customData) {
 // sem inflar o pixel com eventos extras — contato/qualificação/venda vêm da Tintim.
 function fireLead(userData, customData) { fireEvent('Lead', userData, customData); }
 
+// Conversão de Lead pro Google Ads (dispara junto do evento Lead). Enhanced
+// Conversions: se ativado na conta, o e-mail/telefone melhoram o match; se não,
+// é ignorado (inofensivo). Telefone com +55 pra ficar em E.164.
+function fireGoogleAdsLead(ud) {
+  try {
+    if (!window.gtag) return;
+    if (ud && (ud.em || ud.ph)) {
+      gtag('set', 'user_data', {
+        email: ud.em || undefined,
+        phone_number: ud.ph ? ('+55' + String(ud.ph).replace(/\D/g, '')) : undefined
+      });
+    }
+    gtag('event', 'conversion', { send_to: 'AW-16495566526/6mY1CLLBkNkcEL692bk9' });
+  } catch (_) {}
+}
+
 // Captura da jornada (interno, só grava no D1 via /funnel — NÃO dispara
 // Meta/GA4). Envia um "patch" parcial; o servidor faz upsert por sessão.
 function fireFunnel(patch) {
@@ -3086,6 +3114,7 @@ function waViabilidade(tipo) {
   var ud = { fn: nm.fn, ln: nm.ln, ph: tel };
   if (email) ud.em = email;
   fireLead(ud, cd);
+  fireGoogleAdsLead(ud);
   var intro = (tipo === 'hot')
     ? 'Oi! Fiz a verificação no site e *quero contratar*!'
     : 'Oi! Fiz a verificação no site e quero ver a *viabilidade de instalação*.';
@@ -3108,6 +3137,7 @@ function enviarLead() {
   // (com lead_type) vai pro Meta/GA4 — sem eventos por caminho, pra não inflar.
   var cdCold = { lead_type: 'inviabilidade' };
   fireLead(ud, cdCold);
+  fireGoogleAdsLead(ud);
   // Jornada: lead enviado no resultado sem cobertura (COLD).
   fireFunnel({ step: 'lead', lead_submitted: 1, nome: nome, telefone: tel, email: email || undefined });
   goTo('s-confirm');

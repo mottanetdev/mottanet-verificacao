@@ -1,4 +1,5 @@
 // GET /api/lead-journeys?key=...&days=30&limit=100
+//     /api/lead-journeys?key=...&from=2026-08-01&to=2026-08-17&limit=500
 //
 // Lista de "leads cadastrados" — UMA linha por VISITANTE que enviou os dados.
 // Fonte: funnel_progress (jornada do quiz, gravada por /funnel — NÃO depende de
@@ -6,6 +7,8 @@
 // origem/UTM. Mesmo padrão da api/lead-utms.js. (Antes lia os eventos por caminho
 // do event_log; migramos p/ funnel_progress ao enxugar o pixel — só PageView+Lead
 // vão pro Meta agora, então os eventos por caminho não existem mais.)
+
+import { resolveRange } from './_range.js';
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -16,9 +19,8 @@ export async function onRequestGet(context) {
     return json({ error: 'Unauthorized' }, 401);
   }
 
-  const days = clampInt(url.searchParams.get('days'), 30, 1, 365);
+  const { since, until, days, from, to } = resolveRange(url, env);
   const limit = clampInt(url.searchParams.get('limit'), 100, 1, 500);
-  const since = Math.floor(Date.now() / 1000) - days * 86400;
 
   // `withSale` seleciona as colunas do pipeline comercial (migration 0018). Se a
   // migration ainda não foi aplicada, fazemos fallback para NULL — o painel
@@ -52,18 +54,19 @@ export async function onRequestGet(context) {
       WHERE fp.is_bot = 0
         AND fp.lead_submitted = 1
         AND fp.created_at >= ?
+        AND fp.created_at <  ?
       ORDER BY fp.updated_at DESC
       LIMIT ?`;
 
   try {
     let rows;
     try {
-      rows = await env.DB.prepare(query(true)).bind(since, limit).all();
+      rows = await env.DB.prepare(query(true)).bind(since, until, limit).all();
     } catch (_) {
       // Provável "no such column: fp.status" (migration 0018 ainda não aplicada).
-      rows = await env.DB.prepare(query(false)).bind(since, limit).all();
+      rows = await env.DB.prepare(query(false)).bind(since, until, limit).all();
     }
-    return json({ days, leads: rows.results || [] });
+    return json({ days, from, to, leads: rows.results || [] });
   } catch (err) {
     return json({ error: err.message }, 500);
   }

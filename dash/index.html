@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel de Leads — Mottanet</title>
+<link rel="icon" type="image/webp" href="https://mottanet.com.br/wp-content/themes/cidades/assets/img/favicon.webp">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
 <style>
@@ -19,6 +20,9 @@
     --accent-amber:  #d97706;
     --accent-red:    #dc2626;
     --accent-purple: #7c3aed;
+    /* Identidade Mottanet (mesmos valores do quiz, index.html) */
+    --brand: #04478f;
+    --brand-accent: #f7922d;
   }
   html, body { background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .mono { font-family: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
@@ -33,6 +37,7 @@
   .range-btn { padding: 0.375rem 0.75rem; font-size: 0.8125rem; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; color: var(--dim); }
   .range-btn.active { background: var(--text); color: #fff; border-color: var(--text); }
   .range-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .date-input { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 0.3rem 0.5rem; font-size: 0.8125rem; }
   .utm-tab { padding: 0.4rem 0.8rem; font-size: 0.8125rem; border-bottom: 2px solid transparent; color: var(--dim); cursor: pointer; }
   .utm-tab.active { color: var(--text); border-color: var(--accent-blue); }
   .row-hover:hover { background: #fafafa; }
@@ -59,16 +64,27 @@
   <header class="border-b border-[color:var(--border)] bg-white">
     <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-[color:var(--accent-amber)] text-white flex items-center justify-center font-bold">M</div>
-        <div>
-          <div class="font-semibold">Painel de Leads — Mottanet</div>
+        <img src="https://mottanet.com.br/wp-content/themes/cidades/assets/img/logo_site_mottanet.webp"
+             alt="Mottanet" class="h-8 w-auto">
+        <div class="pl-3 border-l border-[color:var(--border)]">
+          <div class="font-semibold">Painel de Leads</div>
           <div class="text-xs text-[color:var(--muted)]">Jornada, perguntas do quiz e qualificação dos leads</div>
         </div>
       </div>
-      <div class="flex items-center gap-2" id="range-picker">
-        <button class="range-btn" data-days="7">7d</button>
-        <button class="range-btn active" data-days="30">30d</button>
-        <button class="range-btn" data-days="90">90d</button>
+      <!-- Período: atalhos 7/30/90 + intervalo personalizado (from/to nos endpoints) -->
+      <div class="flex flex-col items-end gap-2">
+        <div class="flex items-center gap-2" id="range-picker">
+          <button class="range-btn" data-days="7">7d</button>
+          <button class="range-btn active" data-days="30">30d</button>
+          <button class="range-btn" data-days="90">90d</button>
+          <button class="range-btn" id="range-custom-btn" aria-expanded="false">Período…</button>
+        </div>
+        <div id="range-custom" class="hidden flex items-center gap-2 text-xs text-[color:var(--dim)]">
+          <input type="date" id="range-from" class="date-input mono" aria-label="Data inicial">
+          <span>até</span>
+          <input type="date" id="range-to" class="date-input mono" aria-label="Data final">
+          <button id="range-apply" class="range-btn">Aplicar</button>
+        </div>
       </div>
     </div>
   </header>
@@ -225,15 +241,18 @@
           <div class="font-semibold">Leads cadastrados</div>
           <div class="text-xs text-[color:var(--muted)]">Quem preencheu os dados. Clique numa linha para ver a jornada completa.</div>
         </div>
-        <label class="text-xs text-[color:var(--dim)] flex items-center gap-2">
-          Caminho:
-          <select id="lead-path-filter" class="border border-[color:var(--border)] rounded-lg px-2 py-1 text-sm bg-[color:var(--card)] text-[color:var(--text)]">
-            <option value="all">Todos</option>
-            <option value="hot">Qualificado</option>
-            <option value="warm">Negociação</option>
-            <option value="cold">Inviabilidade</option>
-          </select>
-        </label>
+        <div class="flex items-center gap-3">
+          <label class="text-xs text-[color:var(--dim)] flex items-center gap-2">
+            Caminho:
+            <select id="lead-path-filter" class="border border-[color:var(--border)] rounded-lg px-2 py-1 text-sm bg-[color:var(--card)] text-[color:var(--text)]">
+              <option value="all">Todos</option>
+              <option value="hot">Qualificado</option>
+              <option value="warm">Negociação</option>
+              <option value="cold">Inviabilidade + Motta Sim</option>
+            </select>
+          </label>
+          <button id="leads-export" class="range-btn" title="Baixar os leads desta seleção em CSV">⬇ Exportar CSV</button>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -300,16 +319,23 @@
   </main>
 </div>
 
-<!-- Auth prompt shown when no key is set -->
-<div id="auth-gate" class="min-h-screen flex items-center justify-center hidden">
-  <div class="card p-6 max-w-sm w-full">
-    <div class="font-semibold mb-2">Chave do painel</div>
-    <div class="text-sm text-[color:var(--dim)] mb-4">
-      Cole a <code>DASH_KEY</code> que você definiu nas variáveis de ambiente da Cloudflare.
+<!-- Login: logo + boas-vindas + senha. Mesmos ids/JS do gate original. -->
+<div id="auth-gate" class="min-h-screen flex items-center justify-center hidden px-4">
+  <div class="w-full max-w-sm">
+    <div class="flex justify-center mb-8">
+      <img src="https://mottanet.com.br/wp-content/themes/cidades/assets/img/logo_site_mottanet.webp"
+           alt="Mottanet" class="h-12 w-auto">
     </div>
-    <input id="auth-input" type="password" placeholder="DASH_KEY" class="w-full border border-[color:var(--border)] rounded-lg px-3 py-2 text-sm mb-3 font-mono">
-    <button id="auth-submit" class="w-full bg-[color:var(--text)] text-white rounded-lg py-2 text-sm font-semibold">Abrir painel</button>
-    <div id="auth-error" class="text-xs text-[color:var(--accent-red)] mt-2 hidden">Chave inválida.</div>
+    <div class="card p-8 shadow-sm">
+      <h1 class="text-2xl font-semibold text-center tracking-tight">Seja bem-vindo</h1>
+      <div class="mt-7 space-y-3">
+        <input id="auth-input" type="password" placeholder="Senha de acesso" autocomplete="current-password" autofocus
+               class="w-full border border-[color:var(--border)] rounded-xl px-4 py-3 text-sm bg-[color:var(--card)] text-[color:var(--text)] outline-none focus:border-[color:var(--brand)] transition-colors">
+        <button id="auth-submit"
+                class="w-full bg-[color:var(--brand)] hover:brightness-95 text-white rounded-xl py-3 text-sm font-semibold transition-all">Entrar</button>
+      </div>
+      <div id="auth-error" class="text-xs text-center text-[color:var(--accent-red)] mt-3 hidden">Senha inválida.</div>
+    </div>
   </div>
 </div>
 
@@ -342,7 +368,7 @@
     app.classList.remove('hidden');
     authGate.classList.add('hidden');
     sessionStorage.setItem('dashKey', key);
-    await loadAll(currentDays);
+    await loadAll(currentRange);
   }
 
   async function probeKey(k) {
@@ -365,12 +391,18 @@
   })();
 
   // -------- State --------
-  let currentDays = 30;
+  // Período selecionado: atalho relativo `{ days }` OU intervalo `{ from, to }`
+  // (YYYY-MM-DD, dia final inclusivo — resolvido em functions/api/_range.js).
+  let currentRange = { days: 30 };
   let usoChart = null, tipoChart = null, viabChart = null;
   let utmData = null, utmDim = 'source';
 
   // -------- Helpers --------
   const fetchJson = path => fetch(`${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`).then(r => r.json());
+  // Query string do período — os endpoints aceitam `days` OU `from`+`to`.
+  const rangeQS = r => (r.from && r.to)
+    ? `from=${r.from}&to=${r.to}`
+    : `days=${r.days}`;
   const fmtInt = n => new Intl.NumberFormat('pt-BR').format(Number(n || 0));
   const fmtBRL = n => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(n || 0));
   const pct = n => (Number(n || 0) * 100).toFixed(0) + '%';
@@ -395,8 +427,8 @@
   const PALETTE = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
 
   // -------- Funnel + quiz stats --------
-  async function loadFunnel(days) {
-    const d = await fetchJson(`/api/funnel-stats?days=${days}`);
+  async function loadFunnel(range) {
+    const d = await fetchJson(`/api/funnel-stats?${rangeQS(range)}`);
     const f = d.funnel || {};
 
     qs('#kpi-visitors').textContent = fmtInt(d.visitors);
@@ -494,13 +526,22 @@
   }
 
   // -------- Leads --------
+  // Rótulos do CAMINHO na área de Leads (funnel_progress.viability). O valor no
+  // banco continua hot/warm/cold/manual — aqui é só apresentação, e é a mesma
+  // fonte usada pelo badge da tabela e pela exportação CSV.
+  const PATH_PT = {
+    hot:    'Qualificado',
+    warm:   'Negociação',
+    cold:   'Inviabilidade + Motta Sim',
+    manual: 'Manual',
+  };
+  const PATH_BADGE_CLS = { hot: 'badge-qual', warm: 'badge-contato', cold: 'badge-inviab', manual: 'badge-lead' };
+
   // Badge do CAMINHO (vem de funnel_progress.viability).
   function pathBadge(viability) {
-    if (viability === 'hot')    return '<span class="badge badge-qual">Qualificado</span>';
-    if (viability === 'warm')   return '<span class="badge badge-contato">Negociação</span>';
-    if (viability === 'cold')   return '<span class="badge badge-inviab">Inviabilidade</span>';
-    if (viability === 'manual') return '<span class="badge badge-lead">Manual</span>';
-    return '<span class="text-[color:var(--muted)]">—</span>';
+    const label = PATH_PT[viability];
+    if (!label) return '<span class="text-[color:var(--muted)]">—</span>';
+    return `<span class="badge ${PATH_BADGE_CLS[viability]} whitespace-nowrap">${label}</span>`;
   }
 
   function regiao(l) {
@@ -509,10 +550,10 @@
     return l.bairro || loc || '—';
   }
 
-  // Badge de origem a partir da UTM (utm_source + utm_medium).
-  function originBadge(l) {
+  // Origem a partir da UTM (utm_source + utm_medium). `originInfo` é a fonte
+  // única: o badge da tabela e a coluna "Origem" do CSV saem dela.
+  function originInfo(l) {
     const src = (l.utm_source || '').toLowerCase();
-    const medium = (l.utm_medium || '').toLowerCase();
     let label, cls;
     if (src === 'fb' || src === 'facebook')        { label = 'Facebook';      cls = 'badge-fb'; }
     else if (src === 'ig' || src === 'instagram')  { label = 'Instagram';     cls = 'badge-ig'; }
@@ -522,6 +563,12 @@
     else if (src === 'msg' || src === 'messenger') { label = 'Messenger';     cls = 'badge-fb'; }
     else if (!src)                                 { label = 'Direto';        cls = 'badge-direto'; }
     else                                           { label = l.utm_source;    cls = 'badge-direto'; }
+    return { label, cls };
+  }
+
+  function originBadge(l) {
+    const { label, cls } = originInfo(l);
+    const medium = (l.utm_medium || '').toLowerCase();
     const tag = medium === 'paid'
       ? ' <span class="text-[10px] text-[color:var(--muted)]">pago</span>'
       : (medium ? ' <span class="text-[10px] text-[color:var(--muted)]">orgânico</span>' : '');
@@ -529,8 +576,8 @@
   }
 
   // -------- Origem dos leads (UTMs) --------
-  async function loadLeadUtms(days) {
-    const d = await fetchJson(`/api/lead-utms?days=${days}`);
+  async function loadLeadUtms(range) {
+    const d = await fetchJson(`/api/lead-utms?${rangeQS(range)}`);
     utmData = d.dimensions || {};
     renderUtm();
   }
@@ -556,8 +603,9 @@
   let leadPage = 1;
   const LEADS_PER_PAGE = 12;
 
-  async function loadLeadJourneys(days) {
-    const data = await fetchJson(`/api/lead-journeys?days=${days}&limit=200`);
+  async function loadLeadJourneys(range) {
+    // limit=500 = teto do clamp do servidor; a exportação usa a lista carregada.
+    const data = await fetchJson(`/api/lead-journeys?${rangeQS(range)}&limit=500`);
     leadRows = data.leads || [];
     leadPage = 1;
     renderLeads();
@@ -663,6 +711,66 @@
     pager.classList.remove('hidden');
   }
 
+  // -------- Exportação CSV --------
+  // Exporta os MESMOS leads que a tela está mostrando: janela de período atual +
+  // filtro de Caminho (filteredLeads()), a seleção inteira e não só a página
+  // visível. Dados reais de /api/lead-journeys, nada derivado ou inventado.
+  // Formato pt-BR: separador ";" e BOM, p/ o Excel abrir em colunas direto.
+  const CSV_COLS = [
+    ['Quando',        l => new Date(Number(l.updated_at) * 1000).toLocaleString('pt-BR')],
+    ['Nome',          l => l.nome],
+    ['E-mail',        l => l.email],
+    ['Telefone',      l => l.telefone],
+    ['Caminho',       l => PATH_PT[l.viability] || l.viability],
+    ['Status',        l => STATUS_PT[l.status || statusDefault(l.viability)]],
+    ['Valor',         l => (l.sale_value != null ? String(l.sale_value).replace('.', ',') : '')],
+    ['CEP',           l => l.cep],
+    ['Bairro',        l => l.bairro],
+    ['Cidade',        l => l.cidade],
+    ['UF',            l => l.uf],
+    ['Distância (m)', l => (l.distance_m != null ? l.distance_m : '')],
+    ['WhatsApp',      l => (l.contact_clicked ? 'Sim' : 'Não')],
+    ['Origem',        l => originInfo(l).label],
+    ['Meio',          l => l.utm_medium],
+    ['Campanha',      l => l.utm_campaign],
+    ['Anúncio',       l => l.utm_content],
+    ['Conjunto',      l => l.utm_term],
+    ['Uso',           l => USO_PT[l.uso] || l.uso],
+    ['Tipo',          l => TIPO_PT[l.tipo] || l.tipo],
+    ['Session ID',    l => l.session_id],
+  ];
+
+  const csvCell = v => {
+    const s = v == null ? '' : String(v);
+    return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+
+  function exportLeadsCsv() {
+    const rows = filteredLeads();
+    if (rows.length === 0) { alert('Nenhum lead para exportar nesta seleção.'); return; }
+
+    const linhas = [CSV_COLS.map(([h]) => csvCell(h)).join(';')];
+    rows.forEach(l => {
+      linhas.push(CSV_COLS.map(([, get]) => csvCell(get(l))).join(';'));
+    });
+    // ﻿ = BOM UTF-8: sem ele o Excel pt-BR quebra os acentos.
+    const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+
+    const periodo = (currentRange.from && currentRange.to)
+      ? `${currentRange.from}_${currentRange.to}`
+      : `${currentRange.days}dias`;
+    const caminho = leadPathFilter === 'all' ? '' : `-${leadPathFilter}`;
+
+    const a = document.createElement('a');
+    const href = URL.createObjectURL(blob);
+    a.href = href;
+    a.download = `leads-mottanet-${periodo}${caminho}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(href);
+  }
+
   // Salva status e/ou valor de um lead via /api/update-lead e atualiza o painel.
   async function saveLead(sessionId, patch) {
     if (!sessionId) { alert('Lead sem sessão — não dá pra salvar.'); return; }
@@ -677,7 +785,7 @@
       // Reflete localmente (todas as linhas da mesma sessão) e atualiza KPIs.
       leadRows.forEach(l => { if (l.session_id === sessionId) Object.assign(l, patch); });
       renderLeads();
-      loadFunnel(currentDays);
+      loadFunnel(currentRange);
     } catch (err) {
       alert('Erro ao salvar: ' + err.message);
       renderLeads(); // volta ao valor anterior
@@ -701,7 +809,7 @@
       const out = await r.json().catch(() => ({}));
       if (!r.ok || out.error) throw new Error(out.error || ('HTTP ' + r.status));
       // Recarrega a lista e o funil para refletir a remoção.
-      await Promise.all([loadLeadJourneys(currentDays), loadFunnel(currentDays)]);
+      await Promise.all([loadLeadJourneys(currentRange), loadFunnel(currentRange)]);
     } catch (err) {
       alert('Erro ao excluir: ' + err.message);
       btn.disabled = false;
@@ -712,7 +820,7 @@
   // -------- Modal: jornada do lead --------
   function openJourney(l) {
     qs('#modal-title').textContent = 'Jornada do lead';
-    qs('#modal-subtitle').textContent = `${fmtDate(l.updated_at)} · ${VIAB_PT[l.viability] || l.viability || '—'}`;
+    qs('#modal-subtitle').textContent = `${fmtDate(l.updated_at)} · ${PATH_PT[l.viability] || l.viability || '—'}`;
     const kv = (k, v) => `<div class="flex justify-between gap-4 py-1.5 border-b border-[color:var(--border)]"><span class="text-[color:var(--dim)]">${k}</span><span class="text-right">${v}</span></div>`;
     const grupo = (titulo, linhas) => `<div><div class="text-xs uppercase tracking-wider text-[color:var(--dim)] mb-2">${titulo}</div>${linhas.join('')}</div>`;
     const dist = (l.distance_m != null) ? `${fmtInt(l.distance_m)} m da rede` : '—';
@@ -782,24 +890,70 @@
   }
 
   // -------- Load orchestration --------
-  async function loadAll(days) {
-    currentDays = days;
+  async function loadAll(range) {
+    currentRange = range;
     await Promise.all([
-      loadFunnel(days),
-      loadLeadUtms(days),
-      loadLeadJourneys(days),
+      loadFunnel(range),
+      loadLeadUtms(range),
+      loadLeadJourneys(range),
       loadHealth(),
     ]);
   }
 
   // -------- UI bindings --------
-  qsa('#range-picker .range-btn').forEach(btn => {
+  // Atalhos 7/30/90 dias.
+  qsa('#range-picker .range-btn[data-days]').forEach(btn => {
     btn.addEventListener('click', () => {
       qsa('#range-picker .range-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      loadAll(parseInt(btn.getAttribute('data-days'), 10));
+      qs('#range-custom-btn').textContent = 'Período…';
+      qs('#range-custom').classList.add('hidden');
+      qs('#range-custom-btn').setAttribute('aria-expanded', 'false');
+      loadAll({ days: parseInt(btn.getAttribute('data-days'), 10) });
     });
   });
+
+  // Período personalizado: data inicial → data final (dia final incluído).
+  const customBtn = qs('#range-custom-btn');
+  const customBox = qs('#range-custom');
+  const fromInput = qs('#range-from');
+  const toInput = qs('#range-to');
+
+  customBtn.addEventListener('click', () => {
+    const opening = customBox.classList.contains('hidden');
+    customBox.classList.toggle('hidden', !opening);
+    customBtn.setAttribute('aria-expanded', String(opening));
+    if (opening) {
+      // Pré-preenche com a janela atual (últimos N dias) p/ o usuário só ajustar.
+      const hoje = new Date();
+      if (!toInput.value) toInput.value = isoDay(hoje);
+      if (!fromInput.value) {
+        const ini = new Date(hoje.getTime() - (currentRange.days || 30) * 86400000);
+        fromInput.value = isoDay(ini);
+      }
+      toInput.max = isoDay(hoje);
+      fromInput.max = isoDay(hoje);
+      fromInput.focus();
+    }
+  });
+
+  qs('#range-apply').addEventListener('click', () => {
+    const from = fromInput.value;
+    const to = toInput.value;
+    if (!from || !to) { alert('Informe a data inicial e a data final.'); return; }
+    if (from > to) { alert('A data final precisa ser igual ou posterior à inicial.'); return; }
+    qsa('#range-picker .range-btn').forEach(b => b.classList.remove('active'));
+    customBtn.classList.add('active');
+    customBtn.textContent = `${brDay(from)} – ${brDay(to)}`;
+    loadAll({ from, to });
+  });
+
+  [fromInput, toInput].forEach(inp => {
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') qs('#range-apply').click(); });
+  });
+
+  const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const brDay = iso => iso.split('-').reverse().slice(0, 2).join('/');
 
   qsa('#utm-tabs .utm-tab').forEach(tab => {
     tab.addEventListener('click', () => {
@@ -818,6 +972,7 @@
   });
   qs('#leads-prev').addEventListener('click', () => { leadPage--; renderLeads(); });
   qs('#leads-next').addEventListener('click', () => { leadPage++; renderLeads(); });
+  qs('#leads-export').addEventListener('click', exportLeadsCsv);
 
   qs('#modal-close').addEventListener('click', closeModal);
   qs('#details-modal').addEventListener('click', e => {

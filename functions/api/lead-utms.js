@@ -1,10 +1,13 @@
 // GET /api/lead-utms?key=...&days=30
+//     /api/lead-utms?key=...&from=2026-08-01&to=2026-08-17
 //
 // "De onde vêm os leads": agrega os leads cadastrados (funnel_progress
 // lead_submitted=1) pela atribuição da sessão de origem (sessions.utm_*),
 // em cada dimensão (source/medium/campaign/content/term). Para cada valor
 // retorna total de leads e quantos foram QUALIFICADOS (viability='hot') —
 // chave para avaliar campanhas de Meta Ads.
+
+import { resolveRange } from './_range.js';
 
 const DIMENSIONS = {
   source: 'utm_source',
@@ -23,8 +26,7 @@ export async function onRequestGet(context) {
     return json({ error: 'Unauthorized' }, 401);
   }
 
-  const days = clampInt(url.searchParams.get('days'), 30, 1, 365);
-  const since = Math.floor(Date.now() / 1000) - days * 86400;
+  const { since, until, days, from, to } = resolveRange(url, env);
 
   try {
     const out = {};
@@ -38,15 +40,16 @@ export async function onRequestGet(context) {
           SUM(CASE WHEN fp.viability = 'hot' THEN 1 ELSE 0 END) AS qualificados
         FROM funnel_progress fp
         LEFT JOIN sessions s ON fp.session_id = s.session_id
-        WHERE fp.is_bot = 0 AND fp.lead_submitted = 1 AND fp.created_at >= ?
+        WHERE fp.is_bot = 0 AND fp.lead_submitted = 1
+          AND fp.created_at >= ? AND fp.created_at < ?
         GROUP BY value
         ORDER BY leads DESC
         LIMIT 50
-      `).bind(since).all();
+      `).bind(since, until).all();
       out[dim] = rows.results || [];
     }
 
-    return json({ days, dimensions: out });
+    return json({ days, from, to, dimensions: out });
   } catch (err) {
     return json({ error: err.message }, 500);
   }
@@ -60,10 +63,4 @@ function json(body, status = 200) {
       'Access-Control-Allow-Origin': '*',
     },
   });
-}
-
-function clampInt(raw, fallback, min, max) {
-  const n = parseInt(raw || '', 10);
-  if (Number.isNaN(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
 }

@@ -1,9 +1,12 @@
 // GET /api/funnel-stats?key=...&days=30
+//     /api/funnel-stats?key=...&from=2026-08-01&to=2026-08-17
 //
 // Aggregates the lead-quiz journey from funnel_progress (one row per visitor,
 // written by functions/funnel.js). Powers the leads dashboard: journey funnel,
 // quiz answer breakdowns (uso / tipo / viability), WhatsApp abandonment, and
 // top regions. Bots are excluded.
+
+import { resolveRange } from './_range.js';
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -14,8 +17,7 @@ export async function onRequestGet(context) {
     return json({ error: 'Unauthorized' }, 401);
   }
 
-  const days = clampInt(url.searchParams.get('days'), 30, 1, 365);
-  const since = Math.floor(Date.now() / 1000) - days * 86400;
+  const { since, until, days, from, to } = resolveRange(url, env);
 
   try {
     // Visitas REAIS = quem carregou a página e rodou o JS (fireFunnel('start')
@@ -23,8 +25,9 @@ export async function onRequestGet(context) {
     // middleware grava uma sessão em toda requisição HTML server-side, inclusive
     // bots/preview/crawlers, o que inflava muito a métrica.
     const visitorsRow = await env.DB.prepare(
-      `SELECT COUNT(*) AS visitors FROM funnel_progress WHERE is_bot = 0 AND created_at >= ?`
-    ).bind(since).first();
+      `SELECT COUNT(*) AS visitors FROM funnel_progress
+       WHERE is_bot = 0 AND created_at >= ? AND created_at < ?`
+    ).bind(since, until).first();
 
     // Funnel stage counts derived from field presence + flags (robust against
     // step-ordering). One row per visitor; bots excluded.
@@ -38,29 +41,29 @@ export async function onRequestGet(context) {
         SUM(contact_clicked)                              AS contacts,
         SUM(lead_submitted)                               AS leads
       FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ?
-    `).bind(since).first();
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ?
+    `).bind(since, until).first();
 
     const usoDist = await env.DB.prepare(`
       SELECT uso AS label, COUNT(*) AS count
       FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ? AND uso IS NOT NULL
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ? AND uso IS NOT NULL
       GROUP BY uso ORDER BY count DESC
-    `).bind(since).all();
+    `).bind(since, until).all();
 
     const tipoDist = await env.DB.prepare(`
       SELECT tipo AS label, COUNT(*) AS count
       FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ? AND tipo IS NOT NULL
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ? AND tipo IS NOT NULL
       GROUP BY tipo ORDER BY count DESC
-    `).bind(since).all();
+    `).bind(since, until).all();
 
     const viabilityDist = await env.DB.prepare(`
       SELECT viability AS label, COUNT(*) AS count
       FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ? AND viability IS NOT NULL
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ? AND viability IS NOT NULL
       GROUP BY viability ORDER BY count DESC
-    `).bind(since).all();
+    `).bind(since, until).all();
 
     // WhatsApp abandonment among viable results (hot/warm): reached the result
     // but never clicked through to WhatsApp.
@@ -69,8 +72,8 @@ export async function onRequestGet(context) {
         COUNT(*)             AS reached,
         SUM(contact_clicked) AS contacted
       FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ? AND viability IN ('hot','warm')
-    `).bind(since).first();
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ? AND viability IN ('hot','warm')
+    `).bind(since, until).first();
 
     // Total de leads e leads por caminho — da jornada interna (funnel_progress,
     // lead_submitted=1), NÃO do event_log. O pixel foi enxugado (só PageView+Lead
@@ -78,16 +81,18 @@ export async function onRequestGet(context) {
     // da api/lead-utms.js; fica alinhado ao estágio "Virou lead" do funil.
     const leadsTotalRow = await env.DB.prepare(`
       SELECT COUNT(*) AS total FROM funnel_progress
-      WHERE is_bot = 0 AND lead_submitted = 1 AND created_at >= ?
-    `).bind(since).first();
+      WHERE is_bot = 0 AND lead_submitted = 1
+        AND created_at >= ? AND created_at < ?
+    `).bind(since, until).first();
 
     const leadsByPath = await env.DB.prepare(`
       SELECT viability AS label, COUNT(*) AS count
       FROM funnel_progress
-      WHERE is_bot = 0 AND lead_submitted = 1 AND created_at >= ?
+      WHERE is_bot = 0 AND lead_submitted = 1
+        AND created_at >= ? AND created_at < ?
         AND viability IS NOT NULL
       GROUP BY viability ORDER BY count DESC
-    `).bind(since).all();
+    `).bind(since, until).all();
 
     // Vendas + receita na janela: leads marcados como 'venda' pelo comercial
     // (functions/api/update-lead.js). sale_value pode ser NULL → COALESCE p/ 0.
@@ -108,15 +113,18 @@ export async function onRequestGet(context) {
     const topBairros = await env.DB.prepare(`
       SELECT bairro AS label, cidade, COUNT(*) AS count
       FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ? AND bairro IS NOT NULL AND bairro != ''
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ?
+        AND bairro IS NOT NULL AND bairro != ''
       GROUP BY bairro, cidade ORDER BY count DESC LIMIT 12
-    `).bind(since).all();
+    `).bind(since, until).all();
 
     const reached = Number(abandon?.reached || 0);
     const contacted = Number(abandon?.contacted || 0);
 
     return json({
       days,
+      from,
+      to,
       visitors: Number(visitorsRow?.visitors || 0),
       funnel: {
         started: Number(funnel?.started || 0),
@@ -155,10 +163,4 @@ function json(body, status = 200) {
       'Access-Control-Allow-Origin': '*',
     },
   });
-}
-
-function clampInt(raw, fallback, min, max) {
-  const n = parseInt(raw || '', 10);
-  if (Number.isNaN(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
 }

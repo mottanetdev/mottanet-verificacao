@@ -169,23 +169,6 @@ html,body{min-height:100vh;font-family:'Inter',sans-serif;background:var(--cream
 </style>
 </head>
 <body>
-<!-- Tintim (rastreio) -->
-<script>
-    (function(window, document, script) {
-        if (!window.tt) {
-            window.tt = window.tt || {};
-
-            c = document.getElementsByTagName('head')[0];
-            k = document.createElement('script');
-            k.async = 1;
-            k.src = script;
-            c.appendChild(k);
-        }
-
-        window.tt.accountCode = 'c9546b90-90cf-4c06-80e1-27bb025a3210';
-
-    })(window, document, '//s.tintim.app/static/core/tintim-1.0.js');
-</script>
 <div class="page">
 <img class="logo" src="https://mottanet.com.br/wp-content/themes/cidades/assets/img/logo_site_mottanet.webp" alt="Mottanet">
 <div class="badge" id="intro-badge"><span class="dot"></span> Olá, São 3 perguntas rápidas pra você 👇</div>
@@ -2633,11 +2616,9 @@ const REDE = [
 [-25.49641,-49.30547],
 [-25.49640,-49.30464]
 ];
+// WhatsApp do comercial. Os botões abrem o wa.me direto, com a mensagem do lead
+// já preenchida no ?text= (montada em msgBase()).
 var WA = "5541935004196";
-// Link rastreável da Tintim (redireciona pro WhatsApp e registra o clique). A
-// mensagem vem configurada no painel da Tintim — NÃO usar ?text= aqui (quebra o
-// link/404). WA fica definido só como fallback caso precise reverter pro wa.me.
-var TINTIM_WA = "https://tintim.link/whatsapp/c9546b90-90cf-4c06-80e1-27bb025a3210/ed66c47d-6909-4972-acb6-ad8357e21251";
 var HOT_M  = 150;
 var WARM_M = 250;
 var R = {uso:null,tipo:null,score:0,cep:null,lat:null,lon:null,dist:null,bairro:null,cidade:null,uf:null,nome:null,tel:null,email:null};
@@ -2986,10 +2967,10 @@ function verificar() {
         document.getElementById('cep-manual').textContent = R.cep || '';
         var msgM = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\nOi! Fiz a verificação no site, mas não deu pra confirmar a cobertura automático. Podem checar pra mim?\n\n' + msgBase());
         var waM = document.getElementById('wa-manual');
-        waM.href = TINTIM_WA;
+        waM.href = 'https://wa.me/' + WA + '?text=' + msgM;
         // Caminho manual (CEP não confirmado): só registra a jornada interna no
-        // clique do WhatsApp. O contato é rastreado pela Tintim — sem evento de
-        // pixel aqui, pra não inflar o Meta.
+        // clique do WhatsApp (funnel_progress.contact_clicked, que alimenta o
+        // painel) — sem evento de pixel aqui, pra não inflar o Meta.
         waM.onclick = function () { fireFunnel({ step: 'contact', contact_clicked: 1 }); };
         fireFunnel(funnelResultado('manual', null));
         goTo('s-manual');
@@ -3045,7 +3026,8 @@ function fireEvent(eventName, userData, customData) {
 }
 // Único evento de conversão enviado ao Meta/GA4: `Lead` (padrão). O parâmetro
 // `lead_type` (qualificado/negociacao/inviabilidade) segue junto p/ segmentação,
-// sem inflar o pixel com eventos extras — contato/qualificação/venda vêm da Tintim.
+// sem inflar o pixel com eventos extras — contato/qualificação/venda são
+// acompanhados no painel próprio (funnel_progress), não no pixel.
 function fireLead(userData, customData) { fireEvent('Lead', userData, customData); }
 
 // Conversão de Lead pro Google Ads (dispara junto do evento Lead). Enhanced
@@ -3113,9 +3095,9 @@ function waViabilidade(tipo) {
   // Caminho do quiz → parâmetro lead_type: HOT = qualificado, WARM = negociacao.
   var caminho = (tipo === 'hot') ? 'qualificado' : 'negociacao';
   var cd = { lead_type: caminho };
-  // Pixel enxuto: só o evento padrão `Lead` vai pro Meta/GA4 (com lead_type). O
-  // contato/qualificação/venda são rastreados pela Tintim — nada de eventos por
-  // caminho aqui, pra não inflar o pixel. A jornada interna segue no fireFunnel.
+  // Pixel enxuto: só o evento padrão `Lead` vai pro Meta/GA4 (com lead_type).
+  // Contato/qualificação/venda ficam na jornada interna (fireFunnel) — nada de
+  // eventos por caminho aqui, pra não inflar o pixel.
   var nm = splitNome(nome);
   var ud = { fn: nm.fn, ln: nm.ln, ph: tel };
   if (email) ud.em = email;
@@ -3128,7 +3110,7 @@ function waViabilidade(tipo) {
   var msg = encodeURIComponent('*MOTTANET — Verificação de cobertura*\n\n' + intro + '\n\n' + msgBase() + dLine);
   // Jornada: mandou nome (lead) e foi direcionado pro WhatsApp (contato).
   fireFunnel({ step: 'contact', contact_clicked: 1, lead_submitted: 1, nome: nome, telefone: tel, email: email || undefined });
-  window.open(TINTIM_WA, '_blank');
+  window.open('https://wa.me/' + WA + '?text=' + msg, '_blank');
 }
 function enviarLead() {
   var nome = document.getElementById('f-nome').value.trim();

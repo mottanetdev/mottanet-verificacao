@@ -3030,16 +3030,27 @@ function fireEvent(eventName, userData, customData) {
 // acompanhados no painel próprio (funnel_progress), não no pixel.
 function fireLead(userData, customData) { fireEvent('Lead', userData, customData); }
 
+// Telefone em E.164 (+55…) para o Enhanced Conversions do Google Ads. Espelha a
+// normalizePhone() de functions/tracker.js: se o lead JÁ digitou o 55 num tamanho
+// plausível, não prefixa de novo (senão vira +5555… e o match falha). Assim o
+// Google Ads recebe o mesmo número que o Meta CAPI recebe.
+function telE164(ph) {
+  var digits = String(ph || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (!digits) return undefined;
+  if (digits.indexOf('55') === 0 && digits.length >= 10 && digits.length <= 13) return '+' + digits;
+  if (digits.length >= 8 && digits.length <= 11) return '+55' + digits;
+  return '+' + digits; // já internacional de outro país — não mexe
+}
 // Conversão de Lead pro Google Ads (dispara junto do evento Lead). Enhanced
 // Conversions: se ativado na conta, o e-mail/telefone melhoram o match; se não,
-// é ignorado (inofensivo). Telefone com +55 pra ficar em E.164.
+// é ignorado (inofensivo).
 function fireGoogleAdsLead(ud) {
   try {
     if (!window.gtag) return;
     if (ud && (ud.em || ud.ph)) {
       gtag('set', 'user_data', {
         email: ud.em || undefined,
-        phone_number: ud.ph ? ('+55' + String(ud.ph).replace(/\D/g, '')) : undefined
+        phone_number: ud.ph ? telE164(ud.ph) : undefined
       });
     }
     gtag('event', 'conversion', { send_to: 'AW-16495566526/6mY1CLLBkNkcEL692bk9' });

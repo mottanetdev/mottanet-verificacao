@@ -127,12 +127,12 @@
         <div class="card p-5">
           <div class="kpi-label">Vendas</div>
           <div class="kpi-value mono accent-green mt-1" id="kpi-vendas">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Marcados como Venda (total)</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Marcados como Venda no período</div>
         </div>
         <div class="card p-5">
           <div class="kpi-label">Receita</div>
           <div class="kpi-value mono accent-green mt-1" id="kpi-receita">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Soma das vendas (total)</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Soma das vendas do período</div>
         </div>
       </div>
     </section>
@@ -251,8 +251,20 @@
               <option value="cold">Inviabilidade + Motta Sim</option>
             </select>
           </label>
-          <button id="leads-export" class="range-btn" title="Baixar os leads desta seleção em CSV">⬇ Exportar CSV</button>
+          <button id="leads-export" class="range-btn" aria-expanded="false" title="Baixar leads em CSV escolhendo o período">⬇ Exportar CSV</button>
         </div>
+      </div>
+      <!-- Exportação com período próprio: busca no servidor, independente do filtro do topo -->
+      <div id="export-box" class="hidden mb-3 p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)]">
+        <div class="flex items-center gap-2 flex-wrap text-xs text-[color:var(--dim)]">
+          <span>Exportar de</span>
+          <input type="date" id="export-from" class="date-input mono" aria-label="Data inicial da exportação">
+          <span>até</span>
+          <input type="date" id="export-to" class="date-input mono" aria-label="Data final da exportação">
+          <button id="export-run" class="range-btn">Baixar CSV</button>
+          <button id="export-cancel" class="range-btn">Cancelar</button>
+        </div>
+        <div id="export-msg" class="text-xs mt-2 hidden"></div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -602,6 +614,7 @@
   let leadPathFilter = 'all';
   let leadPage = 1;
   const LEADS_PER_PAGE = 12;
+  const EXPORT_LIMIT = 500; // teto do clamp do servidor em api/lead-journeys.js
 
   async function loadLeadJourneys(range) {
     // limit=500 = teto do clamp do servidor; a exportação usa a lista carregada.
@@ -745,30 +758,79 @@
     return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
 
-  function exportLeadsCsv() {
-    const rows = filteredLeads();
-    if (rows.length === 0) { alert('Nenhum lead para exportar nesta seleção.'); return; }
-
+  function montarCsv(rows) {
     const linhas = [CSV_COLS.map(([h]) => csvCell(h)).join(';')];
     rows.forEach(l => {
       linhas.push(CSV_COLS.map(([, get]) => csvCell(get(l))).join(';'));
     });
     // ﻿ = BOM UTF-8: sem ele o Excel pt-BR quebra os acentos.
-    const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    return '﻿' + linhas.join('\r\n');
+  }
 
-    const periodo = (currentRange.from && currentRange.to)
-      ? `${currentRange.from}_${currentRange.to}`
-      : `${currentRange.days}dias`;
-    const caminho = leadPathFilter === 'all' ? '' : `-${leadPathFilter}`;
-
+  function baixarCsv(csv, nome) {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     const href = URL.createObjectURL(blob);
     a.href = href;
-    a.download = `leads-mottanet-${periodo}${caminho}.csv`;
+    a.download = nome;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(href);
+  }
+
+  // Exporta o intervalo escolhido nos campos de data — busca no servidor, então
+  // funciona pra qualquer período, não só o que está carregado na tela. Mantém o
+  // filtro de Caminho ativo, pra bater com o que o painel mostra.
+  async function exportLeadsCsv() {
+    const from = qs('#export-from').value;
+    const to = qs('#export-to').value;
+    if (!from || !to) return exportMsg('Escolha a data inicial e a final.', 'erro');
+    if (from > to) return exportMsg('A data final precisa ser igual ou posterior à inicial.', 'erro');
+
+    const btn = qs('#export-run');
+    const txtOriginal = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Baixando…';
+    exportMsg('', 'limpar');
+    try {
+      const data = await fetchJson(`/api/lead-journeys?from=${from}&to=${to}&limit=${EXPORT_LIMIT}`);
+      if (data.error) throw new Error(data.error);
+      const todos = data.leads || [];
+      const rows = leadPathFilter === 'all'
+        ? todos
+        : todos.filter(l => l.viability === leadPathFilter);
+
+      if (rows.length === 0) {
+        return exportMsg('Nenhum lead nesse período' + (leadPathFilter === 'all' ? '' : ' com esse Caminho') + '.', 'erro');
+      }
+
+      const caminho = leadPathFilter === 'all' ? '' : `-${leadPathFilter}`;
+      baixarCsv(montarCsv(rows), `leads-mottanet-${from}_${to}${caminho}.csv`);
+
+      // O servidor devolve no máximo EXPORT_LIMIT linhas. Se bateu no teto, o
+      // arquivo pode estar incompleto — melhor avisar do que truncar calado.
+      if (todos.length >= EXPORT_LIMIT) {
+        exportMsg(`Baixado com ${fmtInt(rows.length)} leads — o período atingiu o limite de ${EXPORT_LIMIT} por exportação e pode ter mais. Exporte em intervalos menores para garantir tudo.`, 'aviso');
+      } else {
+        exportMsg(`Pronto: ${fmtInt(rows.length)} lead${rows.length === 1 ? '' : 's'} exportado${rows.length === 1 ? '' : 's'}.`, 'ok');
+      }
+    } catch (err) {
+      exportMsg('Erro ao exportar: ' + err.message, 'erro');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = txtOriginal;
+    }
+  }
+
+  function exportMsg(texto, tipo) {
+    const el = qs('#export-msg');
+    if (tipo === 'limpar' || !texto) { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.textContent = texto;
+    el.className = 'text-xs mt-2 ' + (
+      tipo === 'erro' ? 'text-[color:var(--accent-red)]'
+      : tipo === 'aviso' ? 'text-[color:var(--accent-amber)]'
+      : 'text-[color:var(--accent-green)]');
   }
 
   // Salva status e/ou valor de um lead via /api/update-lead e atualiza o painel.
@@ -972,7 +1034,31 @@
   });
   qs('#leads-prev').addEventListener('click', () => { leadPage--; renderLeads(); });
   qs('#leads-next').addEventListener('click', () => { leadPage++; renderLeads(); });
-  qs('#leads-export').addEventListener('click', exportLeadsCsv);
+  // Exportação: abre o painel de datas, pré-preenchido com o período da tela.
+  qs('#leads-export').addEventListener('click', () => {
+    const box = qs('#export-box');
+    const abrindo = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !abrindo);
+    qs('#leads-export').setAttribute('aria-expanded', String(abrindo));
+    if (!abrindo) return;
+    exportMsg('', 'limpar');
+    const hoje = new Date();
+    const fim = currentRange.to || isoDay(hoje);
+    const ini = currentRange.from
+      || isoDay(new Date(hoje.getTime() - (currentRange.days || 30) * 86400000));
+    qs('#export-from').value = ini;
+    qs('#export-to').value = fim;
+    qs('#export-from').max = isoDay(hoje);
+    qs('#export-to').max = isoDay(hoje);
+  });
+  qs('#export-run').addEventListener('click', exportLeadsCsv);
+  qs('#export-cancel').addEventListener('click', () => {
+    qs('#export-box').classList.add('hidden');
+    qs('#leads-export').setAttribute('aria-expanded', 'false');
+  });
+  qsa('#export-box input[type="date"]').forEach(inp => {
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') qs('#export-run').click(); });
+  });
 
   qs('#modal-close').addEventListener('click', closeModal);
   qs('#details-modal').addEventListener('click', e => {

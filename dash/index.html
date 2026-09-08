@@ -261,6 +261,14 @@
           <input type="date" id="export-from" class="date-input mono" aria-label="Data inicial da exportação">
           <span>até</span>
           <input type="date" id="export-to" class="date-input mono" aria-label="Data final da exportação">
+          <span>· Origem</span>
+          <select id="export-origin" class="date-input" aria-label="Origem dos leads na exportação">
+            <option value="all">Todas</option>
+            <option value="meta">Meta (Facebook, Instagram, Messenger)</option>
+            <option value="google">Google</option>
+            <option value="direto">Direto (sem campanha)</option>
+            <option value="outras">Outras</option>
+          </select>
           <button id="export-run" class="range-btn">Baixar CSV</button>
           <button id="export-cancel" class="range-btn">Cancelar</button>
         </div>
@@ -578,6 +586,26 @@
     return { label, cls };
   }
 
+  // Agrupa a origem do lead para a exportação. Deriva do MESMO utm_source que
+  // originInfo() lê, pra badge e filtro nunca divergirem. WhatsApp cai em
+  // "outras" de propósito: como utm_source ele vem de link compartilhado, não
+  // de anúncio — misturar inflaria o grupo Meta numa análise de campanha.
+  const ORIGIN_GROUPS = {
+    all:    'Todas as origens',
+    meta:   'Meta',
+    google: 'Google',
+    direto: 'Direto',
+    outras: 'Outras',
+  };
+  function originGroup(l) {
+    const src = (l.utm_source || '').toLowerCase();
+    if (!src) return 'direto';
+    if (src === 'fb' || src === 'facebook' || src === 'ig' || src === 'instagram' ||
+        src === 'an' || src === 'msg' || src === 'messenger') return 'meta';
+    if (src === 'google') return 'google';
+    return 'outras';
+  }
+
   function originBadge(l) {
     const { label, cls } = originInfo(l);
     const medium = (l.utm_medium || '').toLowerCase();
@@ -780,11 +808,12 @@
   }
 
   // Exporta o intervalo escolhido nos campos de data — busca no servidor, então
-  // funciona pra qualquer período, não só o que está carregado na tela. Mantém o
-  // filtro de Caminho ativo, pra bater com o que o painel mostra.
+  // funciona pra qualquer período, não só o que está carregado na tela. Aplica o
+  // filtro de Caminho ativo no painel + a Origem escolhida aqui.
   async function exportLeadsCsv() {
     const from = qs('#export-from').value;
     const to = qs('#export-to').value;
+    const origem = qs('#export-origin').value;
     if (!from || !to) return exportMsg('Escolha a data inicial e a final.', 'erro');
     if (from > to) return exportMsg('A data final precisa ser igual ou posterior à inicial.', 'erro');
 
@@ -797,16 +826,21 @@
       const data = await fetchJson(`/api/lead-journeys?from=${from}&to=${to}&limit=${EXPORT_LIMIT}`);
       if (data.error) throw new Error(data.error);
       const todos = data.leads || [];
-      const rows = leadPathFilter === 'all'
-        ? todos
-        : todos.filter(l => l.viability === leadPathFilter);
+      // Caminho vem do filtro do painel; Origem é escolhida aqui na exportação.
+      const rows = todos.filter(l =>
+        (leadPathFilter === 'all' || l.viability === leadPathFilter) &&
+        (origem === 'all' || originGroup(l) === origem));
 
       if (rows.length === 0) {
-        return exportMsg('Nenhum lead nesse período' + (leadPathFilter === 'all' ? '' : ' com esse Caminho') + '.', 'erro');
+        const usados = [];
+        if (leadPathFilter !== 'all') usados.push('Caminho ' + (PATH_PT[leadPathFilter] || leadPathFilter));
+        if (origem !== 'all') usados.push('Origem ' + ORIGIN_GROUPS[origem]);
+        return exportMsg('Nenhum lead nesse período' + (usados.length ? ' com ' + usados.join(' e ') : '') + '.', 'erro');
       }
 
-      const caminho = leadPathFilter === 'all' ? '' : `-${leadPathFilter}`;
-      baixarCsv(montarCsv(rows), `leads-mottanet-${from}_${to}${caminho}.csv`);
+      const sufCaminho = leadPathFilter === 'all' ? '' : `-${leadPathFilter}`;
+      const sufOrigem = origem === 'all' ? '' : `-${origem}`;
+      baixarCsv(montarCsv(rows), `leads-mottanet-${from}_${to}${sufCaminho}${sufOrigem}.csv`);
 
       // O servidor devolve no máximo EXPORT_LIMIT linhas. Se bateu no teto, o
       // arquivo pode estar incompleto — melhor avisar do que truncar calado.

@@ -262,13 +262,20 @@
           <span>até</span>
           <input type="date" id="export-to" class="date-input mono" aria-label="Data final da exportação">
           <span>· Origem</span>
-          <select id="export-origin" class="date-input" aria-label="Origem dos leads na exportação">
-            <option value="all">Todas</option>
-            <option value="meta">Meta (Facebook, Instagram, Messenger)</option>
-            <option value="google">Google</option>
-            <option value="direto">Direto (sem campanha)</option>
-            <option value="outras">Outras</option>
-          </select>
+          <span id="export-origin" class="flex items-center gap-3 flex-wrap">
+            <label class="flex items-center gap-1 cursor-pointer" title="Facebook, Instagram, Messenger e Audience Network">
+              <input type="checkbox" class="export-orig" value="meta" checked> Meta
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer" title="Tráfego vindo do Google">
+              <input type="checkbox" class="export-orig" value="google" checked> Google
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer" title="Entrou no site sem campanha (sem UTM)">
+              <input type="checkbox" class="export-orig" value="direto" checked> Direto
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer" title="Qualquer outra fonte, incluindo WhatsApp">
+              <input type="checkbox" class="export-orig" value="outras" checked> Outras
+            </label>
+          </span>
           <button id="export-run" class="range-btn">Baixar CSV</button>
           <button id="export-cancel" class="range-btn">Cancelar</button>
         </div>
@@ -591,7 +598,6 @@
   // "outras" de propósito: como utm_source ele vem de link compartilhado, não
   // de anúncio — misturar inflaria o grupo Meta numa análise de campanha.
   const ORIGIN_GROUPS = {
-    all:    'Todas as origens',
     meta:   'Meta',
     google: 'Google',
     direto: 'Direto',
@@ -809,13 +815,16 @@
 
   // Exporta o intervalo escolhido nos campos de data — busca no servidor, então
   // funciona pra qualquer período, não só o que está carregado na tela. Aplica o
-  // filtro de Caminho ativo no painel + a Origem escolhida aqui.
+  // filtro de Caminho ativo no painel + as Origens marcadas aqui (uma ou várias).
   async function exportLeadsCsv() {
     const from = qs('#export-from').value;
     const to = qs('#export-to').value;
-    const origem = qs('#export-origin').value;
+    const caixas = [...qsa('#export-origin .export-orig')];
+    const origens = caixas.filter(c => c.checked).map(c => c.value);
+    const todasOrigens = origens.length === caixas.length;
     if (!from || !to) return exportMsg('Escolha a data inicial e a final.', 'erro');
     if (from > to) return exportMsg('A data final precisa ser igual ou posterior à inicial.', 'erro');
+    if (origens.length === 0) return exportMsg('Marque ao menos uma origem.', 'erro');
 
     const btn = qs('#export-run');
     const txtOriginal = btn.textContent;
@@ -829,17 +838,17 @@
       // Caminho vem do filtro do painel; Origem é escolhida aqui na exportação.
       const rows = todos.filter(l =>
         (leadPathFilter === 'all' || l.viability === leadPathFilter) &&
-        (origem === 'all' || originGroup(l) === origem));
+        (todasOrigens || origens.includes(originGroup(l))));
 
       if (rows.length === 0) {
         const usados = [];
         if (leadPathFilter !== 'all') usados.push('Caminho ' + (PATH_PT[leadPathFilter] || leadPathFilter));
-        if (origem !== 'all') usados.push('Origem ' + ORIGIN_GROUPS[origem]);
+        if (!todasOrigens) usados.push('Origem ' + origens.map(o => ORIGIN_GROUPS[o]).join(' ou '));
         return exportMsg('Nenhum lead nesse período' + (usados.length ? ' com ' + usados.join(' e ') : '') + '.', 'erro');
       }
 
       const sufCaminho = leadPathFilter === 'all' ? '' : `-${leadPathFilter}`;
-      const sufOrigem = origem === 'all' ? '' : `-${origem}`;
+      const sufOrigem = todasOrigens ? '' : `-${origens.join('+')}`;
       baixarCsv(montarCsv(rows), `leads-mottanet-${from}_${to}${sufCaminho}${sufOrigem}.csv`);
 
       // O servidor devolve no máximo EXPORT_LIMIT linhas. Se bateu no teto, o
@@ -847,7 +856,8 @@
       if (todos.length >= EXPORT_LIMIT) {
         exportMsg(`Baixado com ${fmtInt(rows.length)} leads — o período atingiu o limite de ${EXPORT_LIMIT} por exportação e pode ter mais. Exporte em intervalos menores para garantir tudo.`, 'aviso');
       } else {
-        exportMsg(`Pronto: ${fmtInt(rows.length)} lead${rows.length === 1 ? '' : 's'} exportado${rows.length === 1 ? '' : 's'}.`, 'ok');
+        const quaisOrigens = todasOrigens ? '' : ` · origem: ${origens.map(o => ORIGIN_GROUPS[o]).join(', ')}`;
+        exportMsg(`Pronto: ${fmtInt(rows.length)} lead${rows.length === 1 ? '' : 's'} exportado${rows.length === 1 ? '' : 's'}${quaisOrigens}.`, 'ok');
       }
     } catch (err) {
       exportMsg('Erro ao exportar: ' + err.message, 'erro');

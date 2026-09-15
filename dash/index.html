@@ -254,32 +254,53 @@
           <button id="leads-export" class="range-btn" aria-expanded="false" title="Baixar leads em CSV escolhendo o período">⬇ Exportar CSV</button>
         </div>
       </div>
-      <!-- Exportação com período próprio: busca no servidor, independente do filtro do topo -->
-      <div id="export-box" class="hidden mb-3 p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)]">
-        <div class="flex items-center gap-2 flex-wrap text-xs text-[color:var(--dim)]">
-          <span>Exportar de</span>
+      <!-- Exportação: todo filtro que vai pro CSV fica visível aqui, e a contagem ao lado
+           de cada opção é exatamente o que sai no arquivo (mesmas linhas). -->
+      <div id="export-box" class="hidden mb-3 p-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg)] space-y-2 text-xs text-[color:var(--dim)]">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-semibold w-16">Período</span>
           <input type="date" id="export-from" class="date-input mono" aria-label="Data inicial da exportação">
           <span>até</span>
           <input type="date" id="export-to" class="date-input mono" aria-label="Data final da exportação">
-          <span>· Origem</span>
-          <span id="export-origin" class="flex items-center gap-3 flex-wrap">
-            <label class="flex items-center gap-1 cursor-pointer" title="Facebook, Instagram, Messenger e Audience Network">
-              <input type="checkbox" class="export-orig" value="meta" checked> Meta
+          <button id="export-sync" type="button" class="text-[color:var(--muted)]"></button>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="font-semibold w-16">Caminho</span>
+          <span id="export-path" class="flex items-center gap-3 flex-wrap">
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-cam" value="hot" checked> Qualificado <span class="mono text-[color:var(--muted)]" data-count="hot"></span>
             </label>
-            <label class="flex items-center gap-1 cursor-pointer" title="Tráfego vindo do Google">
-              <input type="checkbox" class="export-orig" value="google" checked> Google
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-cam" value="warm" checked> Negociação <span class="mono text-[color:var(--muted)]" data-count="warm"></span>
             </label>
-            <label class="flex items-center gap-1 cursor-pointer" title="Entrou no site sem campanha (sem UTM)">
-              <input type="checkbox" class="export-orig" value="direto" checked> Direto
-            </label>
-            <label class="flex items-center gap-1 cursor-pointer" title="Qualquer outra fonte, incluindo WhatsApp">
-              <input type="checkbox" class="export-orig" value="outras" checked> Outras
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-cam" value="cold" checked> Inviabilidade + Motta Sim <span class="mono text-[color:var(--muted)]" data-count="cold"></span>
             </label>
           </span>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="font-semibold w-16">Origem</span>
+          <span id="export-origin" class="flex items-center gap-3 flex-wrap">
+            <label class="flex items-center gap-1 cursor-pointer" title="Facebook, Instagram, Messenger e Audience Network">
+              <input type="checkbox" class="export-orig" value="meta" checked> Meta <span class="mono text-[color:var(--muted)]" data-count="meta"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer" title="Tráfego vindo do Google">
+              <input type="checkbox" class="export-orig" value="google" checked> Google <span class="mono text-[color:var(--muted)]" data-count="google"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer" title="Entrou no site sem campanha (sem UTM)">
+              <input type="checkbox" class="export-orig" value="direto" checked> Direto <span class="mono text-[color:var(--muted)]" data-count="direto"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer" title="Qualquer outra fonte, incluindo WhatsApp">
+              <input type="checkbox" class="export-orig" value="outras" checked> Outras <span class="mono text-[color:var(--muted)]" data-count="outras"></span>
+            </label>
+          </span>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap pt-2 border-t border-[color:var(--border)]">
+          <span id="export-total" class="font-semibold text-[color:var(--text)] mr-1"></span>
           <button id="export-run" class="range-btn">Baixar CSV</button>
           <button id="export-cancel" class="range-btn">Cancelar</button>
         </div>
-        <div id="export-msg" class="text-xs mt-2 hidden"></div>
+        <div id="export-msg" class="text-xs hidden"></div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -604,7 +625,7 @@
     outras: 'Outras',
   };
   function originGroup(l) {
-    const src = (l.utm_source || '').toLowerCase();
+    const src = (l.utm_source || '').trim().toLowerCase();
     if (!src) return 'direto';
     if (src === 'fb' || src === 'facebook' || src === 'ig' || src === 'instagram' ||
         src === 'an' || src === 'msg' || src === 'messenger') return 'meta';
@@ -648,14 +669,31 @@
   let leadPathFilter = 'all';
   let leadPage = 1;
   const LEADS_PER_PAGE = 12;
-  const EXPORT_LIMIT = 500; // teto do clamp do servidor em api/lead-journeys.js
+  const PAGE_SIZE = 500; // teto do clamp do servidor em api/lead-journeys.js
+
+  // Busca TODOS os leads do período, página a página. Antes vinha no máximo 500
+  // numa chamada só, e o que passasse disso sumia da tabela e do CSV.
+  async function fetchAllLeads(periodoQS) {
+    const porSessao = new Map();
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const data = await fetchJson(`/api/lead-journeys?${periodoQS}&limit=${PAGE_SIZE}&offset=${offset}`);
+      if (data.error) throw new Error(data.error);
+      const page = data.leads || [];
+      // Dedup por sessão: um lead novo entrando no meio da paginação empurra as
+      // páginas e repetiria uma linha.
+      page.forEach(l => porSessao.set(l.session_id, l));
+      if (page.length < PAGE_SIZE) break;
+    }
+    // O servidor pagina por created_at (estável); a tela mostra por última atividade.
+    return [...porSessao.values()].sort((a, b) => Number(b.updated_at) - Number(a.updated_at));
+  }
 
   async function loadLeadJourneys(range) {
-    // limit=500 = teto do clamp do servidor; a exportação usa a lista carregada.
-    const data = await fetchJson(`/api/lead-journeys?${rangeQS(range)}&limit=500`);
-    leadRows = data.leads || [];
+    try { leadRows = await fetchAllLeads(rangeQS(range)); } catch (_) { leadRows = []; }
     leadPage = 1;
     renderLeads();
+    // Se a exportação está aberta espelhando o painel, acompanha a troca de período.
+    if (exportAberto() && exportSync) espelharPeriodoDoPainel();
   }
 
   const filteredLeads = () =>
@@ -813,65 +851,140 @@
     URL.revokeObjectURL(href);
   }
 
-  // Exporta o intervalo escolhido nos campos de data — busca no servidor, então
-  // funciona pra qualquer período, não só o que está carregado na tela. Aplica o
-  // filtro de Caminho ativo no painel + as Origens marcadas aqui (uma ou várias).
-  async function exportLeadsCsv() {
+  // ---- Exportação ----
+  // Regra de ouro: um ÚNICO predicado decide o que entra no arquivo, e é o mesmo
+  // que gera as contagens do painel de exportação. Então "Google (5)" na tela é
+  // sempre 5 linhas no CSV — não há filtro escondido nem busca diferente.
+  //
+  // `exportRows` é a base: por padrão é a MESMA lista da tabela (leadRows),
+  // espelhando o período do topo (`exportSync`). Se a pessoa muda as datas, busca
+  // aquele intervalo no servidor e `exportSync` vira false.
+  let exportRows = [];
+  let exportSync = true;
+  let exportPedido = '';
+  const EXPORT_CAMINHOS = ['hot', 'warm', 'cold'];
+
+  function exportAberto() { return !qs('#export-box').classList.contains('hidden'); }
+
+  function exportSelecao() {
+    const cams = [...qsa('#export-path .export-cam')];
+    const oris = [...qsa('#export-origin .export-orig')];
+    const caminhos = cams.filter(c => c.checked).map(c => c.value);
+    const origens = oris.filter(c => c.checked).map(c => c.value);
+    return {
+      caminhos,
+      origens,
+      // Tudo marcado = não filtra (inclui até lead sem caminho definido).
+      todosCaminhos: caminhos.length === cams.length,
+      todasOrigens: origens.length === oris.length,
+    };
+  }
+  const passaCaminho = (l, sel) => sel.todosCaminhos || sel.caminhos.includes(l.viability);
+  const passaOrigem = (l, sel) => sel.todasOrigens || sel.origens.includes(originGroup(l));
+  const linhasDoExport = sel => exportRows.filter(l => passaCaminho(l, sel) && passaOrigem(l, sel));
+
+  function renderExportPreview() {
+    const sel = exportSelecao();
+    // Contagem de cada caminho respeita as origens marcadas, e vice-versa.
+    EXPORT_CAMINHOS.forEach(c => {
+      const n = exportRows.filter(l => l.viability === c && passaOrigem(l, sel)).length;
+      qs('#export-path [data-count="' + c + '"]').textContent = '(' + fmtInt(n) + ')';
+    });
+    Object.keys(ORIGIN_GROUPS).forEach(o => {
+      const n = exportRows.filter(l => originGroup(l) === o && passaCaminho(l, sel)).length;
+      qs('#export-origin [data-count="' + o + '"]').textContent = '(' + fmtInt(n) + ')';
+    });
+    const total = linhasDoExport(sel).length;
+    const semCaminho = sel.todosCaminhos
+      ? exportRows.filter(l => !EXPORT_CAMINHOS.includes(l.viability) && passaOrigem(l, sel)).length
+      : 0;
+    qs('#export-total').textContent = `Serão exportados ${fmtInt(total)} lead${total === 1 ? '' : 's'}`
+      + (semCaminho ? ` (inclui ${fmtInt(semCaminho)} sem caminho definido)` : '');
+    qs('#export-run').disabled = total === 0;
+  }
+
+  // Datas + base de leads = as do painel (sem mexer nas caixas marcadas).
+  function espelharPeriodoDoPainel() {
+    exportSync = true;
+    exportPedido = '';
+    exportRows = leadRows;
+    const hoje = new Date();
+    qs('#export-to').value = currentRange.to || isoDay(hoje);
+    qs('#export-from').value = currentRange.from
+      || isoDay(new Date(hoje.getTime() - (currentRange.days || 30) * 86400000));
+    qs('#export-from').max = isoDay(hoje);
+    qs('#export-to').max = isoDay(hoje);
+    qs('#export-sync').textContent = '= mesmo período do painel';
+    qs('#export-sync').disabled = true;
+    renderExportPreview();
+  }
+
+  // Caixas de Caminho = filtro de Caminho da tabela.
+  function espelharCaminhoDaTabela() {
+    qsa('#export-path .export-cam').forEach(c => {
+      c.checked = leadPathFilter === 'all' || c.value === leadPathFilter;
+    });
+  }
+
+  // Ao abrir: espelha tudo o que a tabela está mostrando, todas as origens.
+  function abrirExport() {
+    exportMsg('', 'limpar');
+    qsa('#export-origin .export-orig').forEach(c => { c.checked = true; });
+    espelharCaminhoDaTabela();
+    espelharPeriodoDoPainel();
+  }
+
+  // Datas mudadas à mão: busca aquele intervalo inteiro no servidor.
+  async function exportTrocouDatas() {
     const from = qs('#export-from').value;
     const to = qs('#export-to').value;
-    const caixas = [...qsa('#export-origin .export-orig')];
-    const origens = caixas.filter(c => c.checked).map(c => c.value);
-    const todasOrigens = origens.length === caixas.length;
-    if (!from || !to) return exportMsg('Escolha a data inicial e a final.', 'erro');
-    if (from > to) return exportMsg('A data final precisa ser igual ou posterior à inicial.', 'erro');
-    if (origens.length === 0) return exportMsg('Marque ao menos uma origem.', 'erro');
-
-    const btn = qs('#export-run');
-    const txtOriginal = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = 'Baixando…';
+    if (!from || !to) return;
     exportMsg('', 'limpar');
-    try {
-      const data = await fetchJson(`/api/lead-journeys?from=${from}&to=${to}&limit=${EXPORT_LIMIT}`);
-      if (data.error) throw new Error(data.error);
-      const todos = data.leads || [];
-      // Caminho vem do filtro do painel; Origem é escolhida aqui na exportação.
-      const rows = todos.filter(l =>
-        (leadPathFilter === 'all' || l.viability === leadPathFilter) &&
-        (todasOrigens || origens.includes(originGroup(l))));
-
-      if (rows.length === 0) {
-        const usados = [];
-        if (leadPathFilter !== 'all') usados.push('Caminho ' + (PATH_PT[leadPathFilter] || leadPathFilter));
-        if (!todasOrigens) usados.push('Origem ' + origens.map(o => ORIGIN_GROUPS[o]).join(' ou '));
-        return exportMsg('Nenhum lead nesse período' + (usados.length ? ' com ' + usados.join(' e ') : '') + '.', 'erro');
-      }
-
-      const sufCaminho = leadPathFilter === 'all' ? '' : `-${leadPathFilter}`;
-      const sufOrigem = todasOrigens ? '' : `-${origens.join('+')}`;
-      baixarCsv(montarCsv(rows), `leads-mottanet-${from}_${to}${sufCaminho}${sufOrigem}.csv`);
-
-      // O servidor devolve no máximo EXPORT_LIMIT linhas. Se bateu no teto, o
-      // arquivo pode estar incompleto — melhor avisar do que truncar calado.
-      if (todos.length >= EXPORT_LIMIT) {
-        exportMsg(`Baixado com ${fmtInt(rows.length)} leads — o período atingiu o limite de ${EXPORT_LIMIT} por exportação e pode ter mais. Exporte em intervalos menores para garantir tudo.`, 'aviso');
-      } else {
-        const quaisOrigens = todasOrigens ? '' : ` · origem: ${origens.map(o => ORIGIN_GROUPS[o]).join(', ')}`;
-        exportMsg(`Pronto: ${fmtInt(rows.length)} lead${rows.length === 1 ? '' : 's'} exportado${rows.length === 1 ? '' : 's'}${quaisOrigens}.`, 'ok');
-      }
-    } catch (err) {
-      exportMsg('Erro ao exportar: ' + err.message, 'erro');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = txtOriginal;
+    if (from > to) {
+      qs('#export-run').disabled = true;
+      return exportMsg('A data final precisa ser igual ou posterior à inicial.', 'erro');
     }
+    exportSync = false;
+    const pedido = from + '_' + to;
+    exportPedido = pedido;
+    qs('#export-sync').textContent = 'carregando…';
+    qs('#export-sync').disabled = true;
+    qs('#export-run').disabled = true;
+    try {
+      const rows = await fetchAllLeads(`from=${from}&to=${to}`);
+      if (exportPedido !== pedido) return; // já trocou de novo; descarta resposta velha
+      exportRows = rows;
+    } catch (err) {
+      if (exportPedido !== pedido) return;
+      exportRows = [];
+      exportMsg('Erro ao carregar os leads do período: ' + err.message, 'erro');
+    }
+    qs('#export-sync').textContent = '↺ voltar ao período do painel';
+    qs('#export-sync').disabled = false;
+    renderExportPreview();
+  }
+
+  function exportLeadsCsv() {
+    const sel = exportSelecao();
+    if (sel.caminhos.length === 0) return exportMsg('Marque ao menos um caminho.', 'erro');
+    if (sel.origens.length === 0) return exportMsg('Marque ao menos uma origem.', 'erro');
+    const rows = linhasDoExport(sel);
+    if (rows.length === 0) return exportMsg('Nenhum lead com esses filtros.', 'erro');
+
+    const periodo = exportSync
+      ? ((currentRange.from && currentRange.to) ? `${currentRange.from}_${currentRange.to}` : `${currentRange.days}dias`)
+      : `${qs('#export-from').value}_${qs('#export-to').value}`;
+    const sufCaminho = sel.todosCaminhos ? '' : `-${sel.caminhos.join('+')}`;
+    const sufOrigem = sel.todasOrigens ? '' : `-${sel.origens.join('+')}`;
+    baixarCsv(montarCsv(rows), `leads-mottanet-${periodo}${sufCaminho}${sufOrigem}.csv`);
+    exportMsg(`Pronto: ${fmtInt(rows.length)} lead${rows.length === 1 ? '' : 's'} exportado${rows.length === 1 ? '' : 's'}.`, 'ok');
   }
 
   function exportMsg(texto, tipo) {
     const el = qs('#export-msg');
     if (tipo === 'limpar' || !texto) { el.classList.add('hidden'); el.textContent = ''; return; }
     el.textContent = texto;
-    el.className = 'text-xs mt-2 ' + (
+    el.className = 'text-xs ' + (
       tipo === 'erro' ? 'text-[color:var(--accent-red)]'
       : tipo === 'aviso' ? 'text-[color:var(--accent-amber)]'
       : 'text-[color:var(--accent-green)]');
@@ -1075,33 +1188,27 @@
     leadPathFilter = e.target.value;
     leadPage = 1;
     renderLeads();
+    if (exportAberto()) { espelharCaminhoDaTabela(); renderExportPreview(); }
   });
   qs('#leads-prev').addEventListener('click', () => { leadPage--; renderLeads(); });
   qs('#leads-next').addEventListener('click', () => { leadPage++; renderLeads(); });
-  // Exportação: abre o painel de datas, pré-preenchido com o período da tela.
+  // Exportação: abre espelhando o que a tabela mostra.
   qs('#leads-export').addEventListener('click', () => {
     const box = qs('#export-box');
     const abrindo = box.classList.contains('hidden');
     box.classList.toggle('hidden', !abrindo);
     qs('#leads-export').setAttribute('aria-expanded', String(abrindo));
-    if (!abrindo) return;
-    exportMsg('', 'limpar');
-    const hoje = new Date();
-    const fim = currentRange.to || isoDay(hoje);
-    const ini = currentRange.from
-      || isoDay(new Date(hoje.getTime() - (currentRange.days || 30) * 86400000));
-    qs('#export-from').value = ini;
-    qs('#export-to').value = fim;
-    qs('#export-from').max = isoDay(hoje);
-    qs('#export-to').max = isoDay(hoje);
+    if (abrindo) abrirExport();
   });
   qs('#export-run').addEventListener('click', exportLeadsCsv);
   qs('#export-cancel').addEventListener('click', () => {
     qs('#export-box').classList.add('hidden');
     qs('#leads-export').setAttribute('aria-expanded', 'false');
   });
-  qsa('#export-box input[type="date"]').forEach(inp => {
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') qs('#export-run').click(); });
+  qs('#export-sync').addEventListener('click', () => { exportMsg('', 'limpar'); espelharPeriodoDoPainel(); });
+  qsa('#export-box input[type="date"]').forEach(inp => inp.addEventListener('change', exportTrocouDatas));
+  qsa('#export-box .export-cam, #export-box .export-orig').forEach(c => {
+    c.addEventListener('change', () => { exportMsg('', 'limpar'); renderExportPreview(); });
   });
 
   qs('#modal-close').addEventListener('click', closeModal);

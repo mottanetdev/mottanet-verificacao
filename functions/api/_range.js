@@ -58,7 +58,10 @@ function dayStart(dateStr, offsetSeconds) {
   return Math.floor(Date.UTC(y, m - 1, d) / 1000) - offsetSeconds;
 }
 
-function tzOffsetSeconds(offsetString) {
+// Exportado: quem precisa agrupar por DIA (ex.: a série diária de funnel-stats)
+// tem que cortar a meia-noite no mesmo fuso que resolveRange usa, senão o gráfico
+// e os totais discordam na virada do dia.
+export function tzOffsetSeconds(offsetString) {
   const match = /^([+-])(\d{2}):(\d{2})$/.exec(offsetString || '-03:00');
   if (!match) return -3 * 3600;
   const sign = match[1] === '-' ? -1 : 1;

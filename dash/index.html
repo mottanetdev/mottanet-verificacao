@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel de Leads — Mottanet</title>
 <link rel="icon" type="image/webp" href="https://mottanet.com.br/wp-content/themes/cidades/assets/img/favicon.webp">
+<!-- Inter: mesma família tipográfica do site/quiz (index.html), por consistência de marca -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
 <style>
@@ -15,35 +19,59 @@
     --text: #18181b;
     --dim: #52525b;
     --muted: #a1a1aa;
-    --accent-blue:   #2563eb;
-    --accent-green:  #16a34a;
-    --accent-amber:  #d97706;
-    --accent-red:    #dc2626;
-    --accent-purple: #7c3aed;
     /* Identidade Mottanet (mesmos valores do quiz, index.html) */
-    --brand: #04478f;
+    --brand:        #04478f;
+    --brand-600:    #0a5bb0;
+    --brand-300:    #8fb6e3;
+    --brand-100:    #e7eff9;
     --brand-accent: #f7922d;
+    /* Cor com significado — só onde ela informa algo */
+    --accent-green:  #15803d;  /* venda / positivo */
+    --accent-amber:  #b45309;  /* negociação / atenção */
+    --accent-red:    #b91c1c;  /* perda / inviabilidade */
+    --accent-blue:   var(--brand);
   }
-  html, body { background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .mono { font-family: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
-  .kpi-label { color: var(--dim); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
-  .kpi-value { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; }
-  .accent-blue   { color: var(--accent-blue);   }
-  .accent-green  { color: var(--accent-green);  }
-  .accent-amber  { color: var(--accent-amber);  }
-  .accent-red    { color: var(--accent-red);    }
-  .accent-purple { color: var(--accent-purple); }
-  .range-btn { padding: 0.375rem 0.75rem; font-size: 0.8125rem; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; color: var(--dim); }
-  .range-btn.active { background: var(--text); color: #fff; border-color: var(--text); }
+  html, body {
+    background: var(--bg); color: var(--text);
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Números sempre tabulares: não "dançam" ao atualizar o período */
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  .mono { font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  /* Escala tipográfica */
+  .kpi-label { color: var(--dim); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  .kpi-value { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .kpi-value-sm { font-size: 1.375rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .kpi-hint { font-size: 0.75rem; color: var(--muted); }
+  .sec-title { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; }
+  .sec-sub { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+  .accent-blue   { color: var(--brand);        }
+  .accent-green  { color: var(--accent-green); }
+  .accent-amber  { color: var(--accent-amber); }
+  .accent-red    { color: var(--accent-red);   }
+  .accent-purple { color: var(--brand-600);    }
+  .range-btn { padding: 0.375rem 0.75rem; font-size: 0.8125rem; font-weight: 500; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; color: var(--dim); display: inline-flex; align-items: center; gap: 0.3rem; transition: background .15s, color .15s, border-color .15s; }
+  .range-btn:hover:not(:disabled) { border-color: var(--brand-300); color: var(--text); }
+  .range-btn.active { background: var(--brand); color: #fff; border-color: var(--brand); }
   .range-btn:disabled { opacity: .4; cursor: not-allowed; }
   .date-input { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 0.3rem 0.5rem; font-size: 0.8125rem; }
+  /* Abas principais do painel */
+  .nav-tab { padding: 0.75rem 0.25rem; margin-right: 1.5rem; font-size: 0.875rem; font-weight: 500; color: var(--dim); cursor: pointer; border-bottom: 2px solid transparent; background: none; transition: color .15s, border-color .15s; }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { color: var(--brand); border-color: var(--brand); font-weight: 600; }
   .utm-tab { padding: 0.4rem 0.8rem; font-size: 0.8125rem; border-bottom: 2px solid transparent; color: var(--dim); cursor: pointer; }
-  .utm-tab.active { color: var(--text); border-color: var(--accent-blue); }
+  .utm-tab.active { color: var(--text); border-color: var(--brand); }
   .row-hover:hover { background: #fafafa; }
-  .fade-in { animation: fadeIn 0.35s ease-out; }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-  .funnel-bar { background: linear-gradient(90deg, var(--accent-blue), #60a5fa); height: 30px; border-radius: 6px; transition: width .5s ease; }
+  .fade-in { animation: fadeIn 0.25s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  /* Funil */
+  .funnel-bar { background: var(--brand); height: 26px; border-radius: 5px; transition: width .5s ease; }
+  .funnel-step.gargalo .funnel-bar { background: var(--brand-600); }
+  .funnel-drop { color: var(--accent-red); font-variant-numeric: tabular-nums; }
+  .chip { display: inline-flex; align-items: center; gap: .35rem; font-size: 0.75rem; padding: .25rem .6rem; border-radius: 999px; background: var(--brand-100); color: var(--brand); font-weight: 500; }
+  .icon { width: 1em; height: 1em; flex-shrink: 0; }
   .badge { display:inline-block; font-size: 0.6875rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
   .badge-lead { background:#dbeafe; color:#1e40af; }
   .badge-qual { background:#dcfce7; color:#166534; }
@@ -87,159 +115,47 @@
         </div>
       </div>
     </div>
+    <!-- Abas: trocar de aba NÃO refaz requisição — loadAll() alimenta as três de uma vez -->
+    <div class="max-w-7xl mx-auto px-6">
+      <nav id="tabs" class="flex items-center" role="tablist" aria-label="Seções do painel">
+        <button class="nav-tab active" data-tab="leads" role="tab" aria-selected="true">Leads</button>
+        <button class="nav-tab" data-tab="indicadores" role="tab" aria-selected="false">Indicadores</button>
+        <button class="nav-tab" data-tab="rastreamento" role="tab" aria-selected="false">Rastreamento</button>
+      </nav>
+    </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+  <main class="max-w-7xl mx-auto px-6 py-6">
 
-    <!-- KPIs -->
-    <section class="fade-in">
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        <div class="card p-5">
-          <div class="kpi-label">Visitantes</div>
-          <div class="kpi-value mono mt-1" id="kpi-visitors">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Abriram a página (reais, sem bots)</div>
+    <!-- ABA: LEADS — operação do comercial -->
+    <div id="tab-leads" class="tab-panel space-y-6" role="tabpanel">
+
+      <!-- Resumo do período (ids próprios; os KPIs completos ficam em Indicadores) -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card p-4">
+          <div class="kpi-label">Leads no período</div>
+          <div class="kpi-value-sm mt-1" id="kpi2-leads">—</div>
         </div>
-        <div class="card p-5">
-          <div class="kpi-label">Leads (total)</div>
-          <div class="kpi-value mono mt-1" id="kpi-leads">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Evento Lead (todos)</div>
+        <div class="card p-4">
+          <div class="kpi-label">Qualificados</div>
+          <div class="kpi-value-sm accent-green mt-1" id="kpi2-qual">—</div>
         </div>
-        <div class="card p-5">
-          <div class="kpi-label">Qualificado</div>
-          <div class="kpi-value mono accent-green mt-1" id="kpi-qual">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">HOT · dentro da área grátis</div>
+        <div class="card p-4">
+          <div class="kpi-label">Em negociação</div>
+          <div class="kpi-value-sm accent-amber mt-1" id="kpi2-negoc">—</div>
         </div>
-        <div class="card p-5">
-          <div class="kpi-label">Negociação</div>
-          <div class="kpi-value mono accent-amber mt-1" id="kpi-negoc">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">WARM · fora da área grátis</div>
-        </div>
-        <div class="card p-5">
-          <div class="kpi-label">Inviabilidade</div>
-          <div class="kpi-value mono accent-red mt-1" id="kpi-inviab">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">COLD · sem cobertura</div>
-        </div>
-        <div class="card p-5">
-          <div class="kpi-label">Taxa de conversão</div>
-          <div class="kpi-value mono mt-1" id="kpi-conv">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Leads / visitantes</div>
-        </div>
-        <div class="card p-5">
+        <div class="card p-4">
           <div class="kpi-label">Vendas</div>
-          <div class="kpi-value mono accent-green mt-1" id="kpi-vendas">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Marcados como Venda no período</div>
+          <div class="kpi-value-sm accent-green mt-1" id="kpi2-vendas">—</div>
         </div>
-        <div class="card p-5">
-          <div class="kpi-label">Receita</div>
-          <div class="kpi-value mono accent-green mt-1" id="kpi-receita">—</div>
-          <div class="text-xs text-[color:var(--muted)] mt-1">Soma das vendas do período</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Funil de jornada -->
-    <section class="card p-5 fade-in">
-      <div class="mb-4">
-        <div class="font-semibold">Funil de jornada</div>
-        <div class="text-xs text-[color:var(--muted)]">Quantos avançam em cada etapa do quiz, com a queda relativa.</div>
-      </div>
-      <div id="funnel" class="space-y-3">
-        <div class="text-sm text-[color:var(--muted)]">Carregando…</div>
-      </div>
-    </section>
-
-    <!-- Gráficos de perguntas -->
-    <section class="grid grid-cols-1 md:grid-cols-3 gap-4 fade-in">
-      <div class="card p-5">
-        <div class="font-semibold mb-1">Para que usa a internet</div>
-        <div class="text-xs text-[color:var(--muted)] mb-3">Resposta do quiz (uso)</div>
-        <div class="h-56"><canvas id="chart-uso"></canvas></div>
-      </div>
-      <div class="card p-5">
-        <div class="font-semibold mb-1">Tipo</div>
-        <div class="text-xs text-[color:var(--muted)] mb-3">Casa x negócio</div>
-        <div class="h-56"><canvas id="chart-tipo"></canvas></div>
-      </div>
-      <div class="card p-5">
-        <div class="font-semibold mb-1">Viabilidade</div>
-        <div class="text-xs text-[color:var(--muted)] mb-3">Resultado da verificação de cobertura</div>
-        <div class="h-56"><canvas id="chart-viab"></canvas></div>
-      </div>
-    </section>
-
-    <!-- Abandono no WhatsApp + Top bairros -->
-    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 fade-in">
-      <div class="card p-5">
-        <div class="font-semibold mb-1">Abandono no WhatsApp</div>
-        <div class="text-xs text-[color:var(--muted)] mb-4">Quem viu um resultado viável (HOT/WARM) mas não clicou pra ir ao WhatsApp.</div>
-        <div class="grid grid-cols-3 gap-3 mono text-center">
-          <div>
-            <div class="text-[11px] text-[color:var(--muted)] uppercase tracking-wider">Resultados viáveis</div>
-            <div class="text-2xl mt-1" id="wa-reached">—</div>
-          </div>
-          <div>
-            <div class="text-[11px] text-[color:var(--muted)] uppercase tracking-wider">Foram ao WhatsApp</div>
-            <div class="text-2xl mt-1 accent-green" id="wa-contacted">—</div>
-          </div>
-          <div>
-            <div class="text-[11px] text-[color:var(--muted)] uppercase tracking-wider">Abandonaram</div>
-            <div class="text-2xl mt-1 accent-red" id="wa-abandoned">—</div>
-          </div>
-        </div>
-        <div class="mt-5">
-          <div class="flex items-center justify-between text-xs mb-1">
-            <span class="text-[color:var(--dim)]">Taxa de abandono</span>
-            <span class="mono font-semibold" id="wa-rate">—</span>
-          </div>
-          <div class="w-full bg-[color:var(--bg)] rounded-full h-3 overflow-hidden border border-[color:var(--border)]">
-            <div class="h-3 bg-[color:var(--accent-red)]" id="wa-rate-bar" style="width:0%"></div>
-          </div>
-        </div>
-      </div>
-      <div class="card p-5">
-        <div class="font-semibold mb-1">Top regiões</div>
-        <div class="text-xs text-[color:var(--muted)] mb-4">Bairros que mais aparecem na verificação de cobertura.</div>
-        <div id="bairros" class="space-y-2">
-          <div class="text-sm text-[color:var(--muted)]">Carregando…</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Origem dos leads (UTMs) -->
-    <section class="card p-5 fade-in">
-      <div class="mb-3">
-        <div class="font-semibold">Origem dos leads</div>
-        <div class="text-xs text-[color:var(--muted)]">De onde vêm os leads (UTMs da campanha).</div>
-      </div>
-      <div class="flex gap-1 border-b border-[color:var(--border)] mb-3" id="utm-tabs">
-        <div class="utm-tab active" data-dim="source">source</div>
-        <div class="utm-tab" data-dim="medium">medium</div>
-        <div class="utm-tab" data-dim="campaign">campaign</div>
-        <div class="utm-tab" data-dim="content">content</div>
-        <div class="utm-tab" data-dim="term">term</div>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)]">
-            <tr>
-              <th class="text-left py-2 pr-4">Valor</th>
-              <th class="text-right py-2 pr-4">Leads</th>
-              <th class="text-right py-2">Qualif.</th>
-            </tr>
-          </thead>
-          <tbody id="utm-tbody" class="mono">
-            <tr><td colspan="3" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+      </section>
 
     <!-- Leads cadastrados (com jornada) -->
-    <section class="card p-5 fade-in">
+    <section class="card p-5">
       <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
         <div>
-          <div class="font-semibold">Leads cadastrados</div>
-          <div class="text-xs text-[color:var(--muted)]">Quem preencheu os dados. Clique numa linha para ver a jornada completa.</div>
+          <div class="sec-title">Leads cadastrados</div>
+          <div class="sec-sub">Quem preencheu os dados. Clique numa linha para ver a jornada completa.</div>
         </div>
         <div class="flex items-center gap-3">
           <label class="text-xs text-[color:var(--dim)] flex items-center gap-2">
@@ -251,7 +167,10 @@
               <option value="cold">Inviabilidade + Motta Sim</option>
             </select>
           </label>
-          <button id="leads-export" class="range-btn" aria-expanded="false" title="Baixar leads em CSV escolhendo o período">⬇ Exportar CSV</button>
+          <button id="leads-export" class="range-btn" aria-expanded="false" title="Baixar leads em CSV escolhendo o período">
+            <svg class="icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            Exportar CSV
+          </button>
         </div>
       </div>
       <!-- Exportação: todo filtro que vai pro CSV fica visível aqui, e a contagem ao lado
@@ -328,17 +247,200 @@
       <div id="leads-pager" class="flex items-center justify-between mt-3 text-xs text-[color:var(--dim)] hidden">
         <span id="leads-count"></span>
         <div class="flex items-center gap-2">
-          <button id="leads-prev" class="range-btn">◀ Anterior</button>
+          <button id="leads-prev" class="range-btn">
+            <svg class="icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+            Anterior
+          </button>
           <span id="leads-page-info" class="mono"></span>
-          <button id="leads-next" class="range-btn">Próxima ▶</button>
+          <button id="leads-next" class="range-btn">
+            Próxima
+            <svg class="icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <!-- ABA: INDICADORES — análise do período -->
+    <div id="tab-indicadores" class="tab-panel space-y-6 hidden" role="tabpanel">
+
+    <!-- KPIs -->
+    <section>
+      <!-- Linha 1: volume — o caminho do visitante até o lead -->
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div class="card p-5">
+          <div class="kpi-label">Visitantes</div>
+          <div class="kpi-value mt-1" id="kpi-visitors">—</div>
+          <div class="kpi-hint mt-1">Abriram a página (sem bots)</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Leads</div>
+          <div class="kpi-value mt-1" id="kpi-leads">—</div>
+          <div class="kpi-hint mt-1">Deixaram os dados</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Qualificado</div>
+          <div class="kpi-value accent-green mt-1" id="kpi-qual">—</div>
+          <div class="kpi-hint mt-1">Dentro da área grátis</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Negociação</div>
+          <div class="kpi-value accent-amber mt-1" id="kpi-negoc">—</div>
+          <div class="kpi-hint mt-1">Fora da área grátis</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Inviabilidade + Motta Sim</div>
+          <div class="kpi-value accent-red mt-1" id="kpi-inviab">—</div>
+          <div class="kpi-hint mt-1">Sem cobertura</div>
+        </div>
+      </div>
+      <!-- Linha 2: eficiência — taxas e dinheiro -->
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mt-4">
+        <div class="card p-5">
+          <div class="kpi-label">Conversão</div>
+          <div class="kpi-value mt-1" id="kpi-conv">—</div>
+          <div class="kpi-hint mt-1">Leads / visitantes</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Qualificação</div>
+          <div class="kpi-value mt-1" id="kpi-taxa-qual">—</div>
+          <div class="kpi-hint mt-1">Qualificados / leads</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Fechamento</div>
+          <div class="kpi-value mt-1" id="kpi-fechamento">—</div>
+          <div class="kpi-hint mt-1">Vendas / leads</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Vendas</div>
+          <div class="kpi-value accent-green mt-1" id="kpi-vendas">—</div>
+          <div class="kpi-hint mt-1">Marcados como Venda</div>
+        </div>
+        <div class="card p-5">
+          <div class="kpi-label">Receita</div>
+          <div class="kpi-value accent-green mt-1" id="kpi-receita">—</div>
+          <div class="kpi-hint mt-1">Ticket médio <span id="kpi-ticket" class="num">—</span></div>
         </div>
       </div>
     </section>
 
+    <!-- Funil de jornada -->
+    <section class="card p-5">
+      <div class="flex items-start justify-between gap-4 flex-wrap mb-4">
+        <div>
+          <div class="sec-title">Funil de jornada</div>
+          <div class="sec-sub">Quantos avançam em cada etapa do quiz e onde estão perdendo gente.</div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap" id="funnel-resumo"></div>
+      </div>
+      <div id="funnel" class="space-y-3">
+        <div class="text-sm text-[color:var(--muted)]">Carregando…</div>
+      </div>
+    </section>
+
+      <!-- Evolução diária -->
+      <section class="card p-5">
+        <div class="mb-4">
+          <div class="sec-title">Evolução diária</div>
+          <div class="sec-sub">Visitantes e leads por dia no período selecionado.</div>
+        </div>
+        <div class="h-64"><canvas id="chart-daily"></canvas></div>
+      </section>
+
+    <!-- Gráficos de perguntas -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="card p-5">
+        <div class="font-semibold mb-1">Para que usa a internet</div>
+        <div class="text-xs text-[color:var(--muted)] mb-3">Resposta do quiz (uso)</div>
+        <div class="h-56"><canvas id="chart-uso"></canvas></div>
+      </div>
+      <div class="card p-5">
+        <div class="font-semibold mb-1">Tipo</div>
+        <div class="text-xs text-[color:var(--muted)] mb-3">Casa x negócio</div>
+        <div class="h-56"><canvas id="chart-tipo"></canvas></div>
+      </div>
+      <div class="card p-5">
+        <div class="font-semibold mb-1">Viabilidade</div>
+        <div class="text-xs text-[color:var(--muted)] mb-3">Resultado da verificação de cobertura</div>
+        <div class="h-56"><canvas id="chart-viab"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Abandono no WhatsApp + Top bairros -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="card p-5">
+        <div class="font-semibold mb-1">Abandono no WhatsApp</div>
+        <div class="text-xs text-[color:var(--muted)] mb-4">Quem viu um resultado viável (HOT/WARM) mas não clicou pra ir ao WhatsApp.</div>
+        <div class="grid grid-cols-3 gap-3 mono text-center">
+          <div>
+            <div class="text-[11px] text-[color:var(--muted)] uppercase tracking-wider">Resultados viáveis</div>
+            <div class="text-2xl mt-1" id="wa-reached">—</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-[color:var(--muted)] uppercase tracking-wider">Foram ao WhatsApp</div>
+            <div class="text-2xl mt-1 accent-green" id="wa-contacted">—</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-[color:var(--muted)] uppercase tracking-wider">Abandonaram</div>
+            <div class="text-2xl mt-1 accent-red" id="wa-abandoned">—</div>
+          </div>
+        </div>
+        <div class="mt-5">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="text-[color:var(--dim)]">Taxa de abandono</span>
+            <span class="mono font-semibold" id="wa-rate">—</span>
+          </div>
+          <div class="w-full bg-[color:var(--bg)] rounded-full h-3 overflow-hidden border border-[color:var(--border)]">
+            <div class="h-3 bg-[color:var(--accent-red)]" id="wa-rate-bar" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card p-5">
+        <div class="font-semibold mb-1">Top regiões</div>
+        <div class="text-xs text-[color:var(--muted)] mb-4">Bairros que mais aparecem na verificação de cobertura.</div>
+        <div id="bairros" class="space-y-2">
+          <div class="text-sm text-[color:var(--muted)]">Carregando…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Origem dos leads (UTMs) -->
+    <section class="card p-5">
+      <div class="mb-3">
+        <div class="sec-title">Origem dos leads</div>
+        <div class="text-xs text-[color:var(--muted)]">De onde vêm os leads (UTMs da campanha).</div>
+      </div>
+      <div class="flex gap-1 border-b border-[color:var(--border)] mb-3" id="utm-tabs">
+        <div class="utm-tab active" data-dim="source">source</div>
+        <div class="utm-tab" data-dim="medium">medium</div>
+        <div class="utm-tab" data-dim="campaign">campaign</div>
+        <div class="utm-tab" data-dim="content">content</div>
+        <div class="utm-tab" data-dim="term">term</div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)]">
+            <tr>
+              <th class="text-left py-2 pr-4">Valor</th>
+              <th class="text-right py-2 pr-4">Leads</th>
+              <th class="text-right py-2">Qualif.</th>
+            </tr>
+          </thead>
+          <tbody id="utm-tbody" class="mono">
+            <tr><td colspan="3" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+
+    <!-- ABA: RASTREAMENTO — saúde técnica do pixel -->
+    <div id="tab-rastreamento" class="tab-panel space-y-6 hidden" role="tabpanel">
+
     <!-- Saúde do rastreamento -->
-    <section class="card p-5 fade-in">
+    <section class="card p-5">
       <div class="mb-4">
-        <div class="font-semibold">Saúde do rastreamento</div>
+        <div class="sec-title">Saúde do rastreamento</div>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mono">
         <div>
@@ -363,6 +465,7 @@
         <div class="flex flex-wrap gap-2 text-xs" id="health-fbp"></div>
       </div>
     </section>
+    </div>
 
   </main>
 </div>
@@ -417,6 +520,11 @@
     authGate.classList.add('hidden');
     sessionStorage.setItem('dashKey', key);
     await loadAll(currentRange);
+    // Só depois dos dados: os gráficos já existem, então a aba restaurada
+    // consegue redimensioná-los.
+    let salva = 'leads';
+    try { salva = sessionStorage.getItem('dashTab') || 'leads'; } catch (_) {}
+    mostrarTab(salva);
   }
 
   async function probeKey(k) {
@@ -442,7 +550,7 @@
   // Período selecionado: atalho relativo `{ days }` OU intervalo `{ from, to }`
   // (YYYY-MM-DD, dia final inclusivo — resolvido em functions/api/_range.js).
   let currentRange = { days: 30 };
-  let usoChart = null, tipoChart = null, viabChart = null;
+  let usoChart = null, tipoChart = null, viabChart = null, dailyChart = null;
   let utmData = null, utmDim = 'source';
 
   // -------- Helpers --------
@@ -472,22 +580,40 @@
   // Default do status quando o comercial ainda não mexeu (status NULL no banco),
   // derivado do caminho do quiz.
   const statusDefault = viab => (viab === 'hot' ? 'qualificado' : viab === 'warm' ? 'negociacao' : 'novo');
-  const PALETTE = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
+  // Ícones SVG (traço, herdam a cor do texto) no lugar dos emojis que a interface
+  // usava — emoji renderiza diferente em cada sistema e destoa do resto.
+  const ICONS = {
+    download: 'M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+    trash:    'M4 7h16M10 11v6M14 11v6M5 7l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M9 7V4h6v3',
+    reset:    'M3 12a9 9 0 1 0 3-6.7M3 4v5h5',
+    left:     'M15 6l-6 6 6 6',
+    right:    'M9 6l6 6-6 6',
+    check:    'M4 12.5l5 5 11-11',
+  };
+  const icon = (nome, cls = 'icon') =>
+    `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[nome]}"/></svg>`;
+
+  // Escala do azul da marca — a paleta anterior (azul/verde/âmbar/vermelho/roxo)
+  // dava a impressão de que cada fatia tinha um significado semântico que não tem.
+  const PALETTE = ['#04478f', '#0a5bb0', '#4a87c9', '#8fb6e3', '#c3d7ee', '#e7eff9'];
 
   // -------- Funnel + quiz stats --------
   async function loadFunnel(range) {
     const d = await fetchJson(`/api/funnel-stats?${rangeQS(range)}`);
     const f = d.funnel || {};
 
+    const leads = Number(d.leads_total || 0);
     qs('#kpi-visitors').textContent = fmtInt(d.visitors);
-    qs('#kpi-leads').textContent = fmtInt(d.leads_total);
-    const conv = d.visitors > 0 ? (Number(d.leads_total || 0) / d.visitors) : 0;
+    qs('#kpi-leads').textContent = fmtInt(leads);
+    const conv = d.visitors > 0 ? (leads / d.visitors) : 0;
     qs('#kpi-conv').textContent = pct(conv);
 
     // Leads por caminho (viability): hot=qualificado, warm=negociação, cold=inviabilidade.
     const byPath = {};
     (d.leads_by_path || []).forEach(r => { byPath[r.label] = Number(r.count); });
-    qs('#kpi-qual').textContent   = fmtInt(byPath['hot']  || 0);
+    const qualificados = byPath['hot'] || 0;
+    qs('#kpi-qual').textContent   = fmtInt(qualificados);
     qs('#kpi-negoc').textContent  = fmtInt(byPath['warm'] || 0);
     qs('#kpi-inviab').textContent = fmtInt(byPath['cold'] || 0);
 
@@ -495,7 +621,20 @@
     qs('#kpi-vendas').textContent  = fmtInt(d.vendas);
     qs('#kpi-receita').textContent = fmtBRL(d.receita);
 
-    // Funil em barras HTML (largura relativa ao topo, % vs etapa anterior).
+    // Taxas derivadas — tudo do payload que já vinha, sem consulta nova.
+    qs('#kpi-taxa-qual').textContent   = pct(leads > 0 ? qualificados / leads : 0);
+    qs('#kpi-fechamento').textContent  = pct(leads > 0 ? Number(d.vendas || 0) / leads : 0);
+    qs('#kpi-ticket').textContent      = d.vendas > 0 ? fmtBRL(Number(d.receita || 0) / d.vendas) : '—';
+
+    // Resumo da aba Leads (mesmos números, ids próprios — id não pode repetir).
+    qs('#kpi2-leads').textContent  = fmtInt(leads);
+    qs('#kpi2-qual').textContent   = fmtInt(qualificados);
+    qs('#kpi2-negoc').textContent  = fmtInt(byPath['warm'] || 0);
+    qs('#kpi2-vendas').textContent = fmtInt(d.vendas);
+
+    // -------- Funil --------
+    // Além da contagem, mostra QUANTOS SAÍRAM em cada etapa e destaca o maior
+    // gargalo — é o que diz onde agir, e o que faltava na versão anterior.
     const stages = [
       ['Visitantes',          d.visitors],
       ['Respondeu "uso"',     f.answered_uso],
@@ -506,23 +645,49 @@
       ['Virou lead',          f.leads],
     ].map(([label, v]) => [label, Number(v || 0)]);
     const top = Math.max(stages[0][1], 1);
+
+    // Maior queda absoluta entre etapas consecutivas.
+    let gargalo = -1, maiorQueda = 0;
+    stages.forEach(([, v], i) => {
+      if (i === 0) return;
+      const queda = stages[i - 1][1] - v;
+      if (queda > maiorQueda) { maiorQueda = queda; gargalo = i; }
+    });
+
     qs('#funnel').innerHTML = stages.map(([label, v], i) => {
-      const w = Math.max(2, (v / top) * 100);
+      const w = Math.max(1.5, (v / top) * 100);
       const prev = i > 0 ? stages[i - 1][1] : v;
-      const rel = prev > 0 ? ` · ${((v / prev) * 100).toFixed(0)}%` : '';
+      const queda = i > 0 ? Math.max(0, prev - v) : 0;
+      const quedaPct = prev > 0 ? (queda / prev) : 0;
+      const doTopo = top > 0 ? (v / top) : 0;
+      const ehGargalo = i === gargalo && maiorQueda > 0;
       return `
-        <div>
-          <div class="flex items-center justify-between text-sm mb-1">
-            <span class="text-[color:var(--dim)]">${label}</span>
-            <span class="mono"><span class="font-semibold">${fmtInt(v)}</span><span class="text-[color:var(--muted)]">${rel}</span></span>
+        <div class="funnel-step${ehGargalo ? ' gargalo' : ''}">
+          <div class="flex items-center justify-between gap-3 text-sm mb-1 flex-wrap">
+            <span class="text-[color:var(--dim)]">${label}${ehGargalo ? ' <span class="chip" style="background:#fee2e2;color:var(--accent-red)">maior gargalo</span>' : ''}</span>
+            <span class="num">
+              <span class="font-semibold">${fmtInt(v)}</span>
+              <span class="text-[color:var(--muted)]"> · ${pct(doTopo)} do topo</span>
+              ${queda > 0 ? `<span class="funnel-drop"> · −${fmtInt(queda)} (${pct(quedaPct)})</span>` : ''}
+            </span>
           </div>
           <div class="funnel-bar" style="width:${w}%"></div>
         </div>`;
     }).join('');
 
+    // Chips de resumo ao lado do título do funil.
+    const etapaGargalo = gargalo > 0 ? stages[gargalo][0] : null;
+    qs('#funnel-resumo').innerHTML = [
+      `<span class="chip">Visitante → lead: <strong class="num">${pct(conv)}</strong></span>`,
+      etapaGargalo
+        ? `<span class="chip" style="background:#fee2e2;color:var(--accent-red)">Maior perda: ${etapaGargalo} (−${fmtInt(maiorQueda)})</span>`
+        : '',
+    ].join('');
+
     usoChart  = renderDoughnut('chart-uso',  usoChart,  d.uso,       USO_PT);
     tipoChart = renderDoughnut('chart-tipo', tipoChart, d.tipo,      TIPO_PT);
     viabChart = renderDoughnut('chart-viab', viabChart, d.viability, VIAB_PT);
+    dailyChart = renderDaily(d.daily || []);
 
     // Abandono no WhatsApp
     const wa = d.whatsapp || {};
@@ -568,7 +733,43 @@
       },
       options: {
         responsive: true, maintainAspectRatio: false, cutout: '58%',
-        plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, padding: 10 } } },
+        plugins: { legend: { position: 'bottom', labels: { font: { size: 11, family: 'Inter' }, padding: 10, usePointStyle: true, pointStyle: 'circle' } } },
+      },
+    });
+  }
+
+  // Evolução diária: visitantes x leads. `daily` vem agrupado por dia no fuso do
+  // painel (functions/api/funnel-stats.js), então a soma da série fecha com os KPIs.
+  function renderDaily(rows) {
+    const ctx = qs('#chart-daily').getContext('2d');
+    if (dailyChart) dailyChart.destroy();
+    // Rótulo curto dd/mm — a data completa fica no tooltip.
+    const labels = rows.map(r => r.dia.slice(8, 10) + '/' + r.dia.slice(5, 7));
+    const linha = (label, dados, cor, fill) => ({
+      label, data: dados, borderColor: cor, backgroundColor: fill,
+      borderWidth: 2, pointRadius: rows.length > 45 ? 0 : 3, pointHoverRadius: 5,
+      tension: 0.3, fill: true,
+    });
+    return new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          linha('Visitantes', rows.map(r => r.visitantes), '#8fb6e3', 'rgba(143,182,227,.18)'),
+          linha('Leads', rows.map(r => r.leads), '#04478f', 'rgba(4,71,143,.12)'),
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 11, family: 'Inter' }, padding: 12, usePointStyle: true, pointStyle: 'circle' } },
+          tooltip: { callbacks: { title: itens => { const r = rows[itens[0].dataIndex]; return r ? r.dia.split('-').reverse().join('/') : ''; } } },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 10, family: 'Inter' }, maxRotation: 0, autoSkipPadding: 12 } },
+          y: { beginAtZero: true, border: { display: false }, grid: { color: '#f1f1f3' }, ticks: { font: { size: 10, family: 'Inter' }, precision: 0 } },
+        },
       },
     });
   }
@@ -739,7 +940,7 @@
         <td class="py-2 pr-4">${statusSelect(l)}</td>
         <td class="py-2 pr-4">${valueInput(l)}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(regiao(l))}</td>
-        <td class="py-2 pr-4 text-center">${l.contact_clicked ? '<span class="accent-green">✓</span>' : '<span class="text-[color:var(--muted)]">—</span>'}</td>
+        <td class="py-2 pr-4 text-center">${l.contact_clicked ? `<span class="accent-green inline-flex">${icon('check', 'icon w-4 h-4')}</span>` : '<span class="text-[color:var(--muted)]">—</span>'}</td>
         <td class="py-2 pr-4 whitespace-nowrap">${originBadge(l)}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_campaign || '—')}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_content || '—')}</td>
@@ -747,7 +948,7 @@
           <button class="lead-del text-[color:var(--muted)] hover:text-red-500 transition-colors px-1.5"
                   data-session="${escapeHtml(l.session_id || '')}"
                   data-nome="${escapeHtml(l.nome || l.email || 'este lead')}"
-                  title="Excluir lead">🗑</button>
+                  title="Excluir lead">${icon('trash', 'icon w-4 h-4')}</button>
         </td>
       </tr>
     `).join('');
@@ -959,7 +1160,7 @@
       exportRows = [];
       exportMsg('Erro ao carregar os leads do período: ' + err.message, 'erro');
     }
-    qs('#export-sync').textContent = '↺ voltar ao período do painel';
+    qs('#export-sync').innerHTML = icon('reset', 'icon w-3.5 h-3.5 inline align-[-2px]') + ' voltar ao período do painel';
     qs('#export-sync').disabled = false;
     renderExportPreview();
   }
@@ -1032,7 +1233,7 @@
     } catch (err) {
       alert('Erro ao excluir: ' + err.message);
       btn.disabled = false;
-      btn.textContent = '🗑';
+      btn.innerHTML = icon('trash', 'icon w-4 h-4');
     }
   }
 
@@ -1118,6 +1319,38 @@
       loadHealth(),
     ]);
   }
+
+  // -------- Abas --------
+  // Trocar de aba só mostra/esconde — não refaz nenhuma requisição.
+  // ATENÇÃO: o Chart.js mede o canvas no momento de criar. Se o gráfico nasceu
+  // dentro de uma aba escondida (display:none), ele fica com tamanho zero e
+  // aparece achatado. Por isso todo gráfico é redimensionado ao exibir a aba.
+  const TABS = ['leads', 'indicadores', 'rastreamento'];
+
+  function mostrarTab(nome) {
+    if (!TABS.includes(nome)) nome = 'leads';
+    TABS.forEach(t => {
+      qs('#tab-' + t).classList.toggle('hidden', t !== nome);
+    });
+    qsa('#tabs .nav-tab').forEach(b => {
+      const ativa = b.getAttribute('data-tab') === nome;
+      b.classList.toggle('active', ativa);
+      b.setAttribute('aria-selected', String(ativa));
+    });
+    qs('#tab-' + nome).classList.remove('fade-in');
+    void qs('#tab-' + nome).offsetWidth; // reinicia a animação
+    qs('#tab-' + nome).classList.add('fade-in');
+    try { sessionStorage.setItem('dashTab', nome); } catch (_) {}
+    if (nome === 'indicadores') redimensionarGraficos();
+  }
+
+  function redimensionarGraficos() {
+    [usoChart, tipoChart, viabChart, dailyChart].forEach(c => { if (c) c.resize(); });
+  }
+
+  qsa('#tabs .nav-tab').forEach(btn => {
+    btn.addEventListener('click', () => mostrarTab(btn.getAttribute('data-tab')));
+  });
 
   // -------- UI bindings --------
   // Atalhos 7/30/90 dias.

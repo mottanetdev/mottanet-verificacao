@@ -6,7 +6,7 @@
 // quiz answer breakdowns (uso / tipo / viability), WhatsApp abandonment, and
 // top regions. Bots are excluded.
 
-import { resolveRange } from './_range.js';
+import { resolveRange, tzOffsetSeconds } from './_range.js';
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -123,6 +123,21 @@ export async function onRequestGet(context) {
       GROUP BY bairro, cidade ORDER BY count DESC LIMIT 12
     `).bind(since, until).all();
 
+    // Série diária (visitantes e leads por dia) para o gráfico de evolução da aba
+    // Indicadores. O corte do dia usa o MESMO fuso de _range.js — se agrupasse em
+    // UTC, a virada da meia-noite jogaria leads para o dia errado e a soma da série
+    // não fecharia com os totais acima.
+    const tzOffset = tzOffsetSeconds(env.TIMEZONE_OFFSET);
+    const daily = await env.DB.prepare(`
+      SELECT
+        strftime('%Y-%m-%d', created_at + ?, 'unixepoch') AS dia,
+        COUNT(*)                                          AS visitantes,
+        SUM(lead_submitted)                               AS leads
+      FROM funnel_progress
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ?
+      GROUP BY dia ORDER BY dia
+    `).bind(tzOffset, since, until).all();
+
     const reached = Number(abandon?.reached || 0);
     const contacted = Number(abandon?.contacted || 0);
 
@@ -154,6 +169,11 @@ export async function onRequestGet(context) {
         abandon_rate: reached > 0 ? (reached - contacted) / reached : 0,
       },
       top_bairros: topBairros.results || [],
+      daily: (daily.results || []).map(r => ({
+        dia: r.dia,
+        visitantes: Number(r.visitantes || 0),
+        leads: Number(r.leads || 0),
+      })),
     });
   } catch (err) {
     return json({ error: err.message }, 500);

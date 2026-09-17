@@ -2696,6 +2696,11 @@ function nb(s) {
 }
 
 function coordsBairro(bairro) {
+  // CENT só tem bairros de CURITIBA. Usar essa tabela num CEP de outra cidade
+  // colocaria a pessoa em Curitiba por construção (bairro de nome parecido), e
+  // ela seria medida como se estivesse dentro da área. Sem coordenada, o fluxo
+  // segue para o consultor conferir — que é a resposta honesta.
+  if (R.cidade && nb(R.cidade) !== 'curitiba') return null;
   var k = nb(bairro);
   if (CENT[k]) return CENT[k];
   // Busca parcial
@@ -2909,16 +2914,23 @@ function refinarCoordenadas(callback) {
   if (!rua) { callback(); return; }
   R.rua = rua;
   R.num = num;
-  var query = rua + (num ? ' ' + num : '') + ', Curitiba, PR';
-  var url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=1&lat=-25.45&lon=-49.29';
+  // Procura o endereço NA CIDADE DO CEP. Antes o texto era fixo em "Curitiba, PR":
+  // a rua de quem mora fora era procurada aqui, achava uma homônima de Curitiba e a
+  // coordenada real era substituída — a pessoa passava a ser medida a partir de
+  // Curitiba e virava Qualificado sem a gente atender o endereço dela.
+  var cidade = R.cidade || 'Curitiba';
+  var uf = R.uf || 'PR';
+  var query = rua + (num ? ' ' + num : '') + ', ' + cidade + ', ' + uf;
+  var url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=1';
+  if (R.lat && R.lon) url += '&lat=' + R.lat + '&lon=' + R.lon;
   fetch(url)
     .then(function(r){ return r.json(); })
     .then(function(data) {
-      var coords = data && data.features && data.features[0] && data.features[0].geometry && data.features[0].geometry.coordinates;
+      var feat = data && data.features && data.features[0];
+      var coords = feat && feat.geometry && feat.geometry.coordinates;
       if (coords) {
         var lon = parseFloat(coords[0]), lat = parseFloat(coords[1]);
-        // Só aceita se cair dentro de Curitiba (evita match errado distorcer a cobertura)
-        if (lat >= -25.65 && lat <= -25.35 && lon >= -49.45 && lon <= -49.15) {
+        if (!isNaN(lat) && !isNaN(lon) && mesmaCidade(feat)) {
           R.lat = lat;
           R.lon = lon;
         }
@@ -2926,6 +2938,20 @@ function refinarCoordenadas(callback) {
       callback();
     })
     .catch(function(){ callback(); });
+}
+
+// O endereço encontrado é da mesma cidade do CEP?
+//
+// NÃO usar distância até o ponto do CEP como critério: para muitos CEPs a API
+// devolve o centróide da CIDADE, não o da rua. No 81305010 (Rua Reselene de
+// Souza, Cidade Industrial) o CEP aponta o centro de Curitiba, a ~10 km do
+// endereço real — medir por distância rejeitaria o endereço CERTO.
+function mesmaCidade(feat) {
+  var p = (feat && feat.properties) || {};
+  var achada = p.city || p.town || p.village;
+  // Sem cidade na resposta não há como validar: mantém o comportamento antigo.
+  if (!achada || !R.cidade) return true;
+  return nb(achada) === nb(R.cidade);
 }
 // Texto da região (bairro — cidade/UF) pro comercial
 function regiao() {

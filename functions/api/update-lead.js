@@ -12,7 +12,9 @@
 // `sale_value` para o valor (número >= 0, ou null para limpar). Se nenhum dos
 // dois vier, é no-op (400).
 
-const STATUSES = new Set(['novo', 'qualificado', 'negociacao', 'venda', 'perdido']);
+// 'parou' = parou de responder (lead que sumiu no meio da conversa). Fica entre
+// negociação e venda no funil comercial — não é perda confirmada, é retomada.
+const STATUSES = new Set(['novo', 'qualificado', 'negociacao', 'parou', 'venda', 'perdido']);
 
 export async function onRequestPost(context) {
   const { request, env } = context;

@@ -2621,9 +2621,6 @@ const REDE = [
 var WA = "5541935004196";
 var HOT_M  = 150;
 var WARM_M = 250;
-// Deslocamento máximo que o refinamento de endereço pode provocar em relação ao
-// ponto do CEP. Acima disso o resultado da busca é descartado.
-var MAX_REFINO_M = 3000;
 var R = {uso:null,tipo:null,score:0,cep:null,lat:null,lon:null,dist:null,bairro:null,cidade:null,uf:null,nome:null,tel:null,email:null};
 
 // Polígonos de cobertura extraídos do KMZ oficial da rede FTTH
@@ -2699,11 +2696,6 @@ function nb(s) {
 }
 
 function coordsBairro(bairro) {
-  // CENT só tem bairros de CURITIBA. Usar essa tabela para um CEP de outra
-  // cidade colocaria a pessoa em Curitiba por construção (bairro de nome
-  // parecido), e ela seria medida como se estivesse dentro da área de cobertura.
-  // Sem coordenada, o fluxo segue para o consultor — que é a resposta honesta.
-  if (R.cidade && nb(R.cidade) !== 'curitiba') return null;
   var k = nb(bairro);
   if (CENT[k]) return CENT[k];
   // Busca parcial
@@ -2917,24 +2909,16 @@ function refinarCoordenadas(callback) {
   if (!rua) { callback(); return; }
   R.rua = rua;
   R.num = num;
-  // Procura NA CIDADE DO CEP (antes o texto era fixo em "Curitiba, PR", então a
-  // rua de quem mora fora era procurada em Curitiba — achava uma homônima e a
-  // pessoa passava a ser medida a partir de Curitiba, virando Qualificado sem
-  // cobertura). O viés também sai do ponto do próprio CEP, não do centro daqui.
-  var cidade = R.cidade || 'Curitiba';
-  var uf = R.uf || 'PR';
-  var query = rua + (num ? ' ' + num : '') + ', ' + cidade + ', ' + uf;
-  var url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=1';
-  if (R.lat && R.lon) url += '&lat=' + R.lat + '&lon=' + R.lon;
-  var cepLat = R.lat, cepLon = R.lon;
+  var query = rua + (num ? ' ' + num : '') + ', Curitiba, PR';
+  var url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=1&lat=-25.45&lon=-49.29';
   fetch(url)
     .then(function(r){ return r.json(); })
     .then(function(data) {
-      var feat = data && data.features && data.features[0];
-      var coords = feat && feat.geometry && feat.geometry.coordinates;
+      var coords = data && data.features && data.features[0] && data.features[0].geometry && data.features[0].geometry.coordinates;
       if (coords) {
         var lon = parseFloat(coords[0]), lat = parseFloat(coords[1]);
-        if (!isNaN(lat) && !isNaN(lon) && aceitaRefino(lat, lon, feat, cepLat, cepLon)) {
+        // Só aceita se cair dentro de Curitiba (evita match errado distorcer a cobertura)
+        if (lat >= -25.65 && lat <= -25.35 && lon >= -49.45 && lon <= -49.15) {
           R.lat = lat;
           R.lon = lon;
         }
@@ -2942,20 +2926,6 @@ function refinarCoordenadas(callback) {
       callback();
     })
     .catch(function(){ callback(); });
-}
-
-// Decide se o ponto achado na busca pode substituir a coordenada do CEP.
-// Falha fechada: reprovou, fica valendo o CEP — que é o dado confiável. O pior
-// caso passa a ser "usa o CEP", nunca "usa endereço de outra cidade".
-function aceitaRefino(lat, lon, feat, cepLat, cepLon) {
-  // 1. A cidade do resultado tem que ser a mesma do CEP (quando a busca informa).
-  var cidadeAchada = feat && feat.properties && (feat.properties.city || feat.properties.town || feat.properties.village);
-  if (cidadeAchada && R.cidade && nb(cidadeAchada) !== nb(R.cidade)) return false;
-  // 2. Refinar uma rua move algumas centenas de metros. Saltar quilômetros não é
-  //    refinamento, é troca de endereço — reprova. Sem coordenada do CEP para
-  //    comparar, a checagem de cidade acima é a única defesa.
-  if (cepLat && cepLon && dist(lat, lon, cepLat, cepLon) > MAX_REFINO_M) return false;
-  return true;
 }
 // Texto da região (bairro — cidade/UF) pro comercial
 function regiao() {

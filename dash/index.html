@@ -30,6 +30,7 @@
     --accent-amber:  #b45309;  /* negociação / atenção */
     --accent-red:    #b91c1c;  /* perda / inviabilidade */
     --accent-orange: #ea580c;  /* parou de responder — precisa de retomada */
+    --accent-yellow: #854d0e;  /* refidelização — amarelo escuro o bastante para ler */
     --accent-blue:   var(--brand);
   }
   html, body {
@@ -53,6 +54,7 @@
   .accent-amber  { color: var(--accent-amber); }
   .accent-red    { color: var(--accent-red);   }
   .accent-orange { color: var(--accent-orange);}
+  .accent-yellow { color: var(--accent-yellow);}
   /* Lead que parou de responder: destaque laranja no select, pra saltar aos olhos
      na varredura da tabela. !important porque as classes do Tailwind no próprio
      select definem cor e borda com a mesma especificidade. */
@@ -60,6 +62,14 @@
     color: var(--accent-orange) !important;
     border-color: var(--accent-orange) !important;
     background: #fff7ed !important;
+    font-weight: 600;
+  }
+  /* Refidelização: destaque amarelo. O tom do texto é escuro de propósito —
+     amarelo puro sobre fundo branco fica ilegível. */
+  .status-refidelizacao {
+    color: var(--accent-yellow) !important;
+    border-color: #ca8a04 !important;
+    background: #fefce8 !important;
     font-weight: 600;
   }
   .accent-purple { color: var(--brand-600);    }
@@ -183,6 +193,7 @@
               </optgroup>
               <optgroup label="Status comercial">
                 <option value="status:parou">Parou de responder</option>
+                <option value="status:refidelizacao">Refidelização</option>
               </optgroup>
             </select>
           </label>
@@ -236,6 +247,9 @@
             </label>
             <label class="flex items-center gap-1 cursor-pointer">
               <input type="checkbox" class="export-st" value="perdido" checked> Perdido <span class="mono text-[color:var(--muted)]" data-count="perdido"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="refidelizacao" checked> <span class="accent-yellow font-semibold">Refidelização</span> <span class="mono text-[color:var(--muted)]" data-count="refidelizacao"></span>
             </label>
           </span>
         </div>
@@ -618,6 +632,7 @@
     ['parou',       'Parou de responder'],
     ['venda',       'Venda'],
     ['perdido',     'Perdido'],
+    ['refidelizacao', 'Refidelização'],
   ];
   const STATUS_PT = Object.fromEntries(STATUS_OPTS);
   // Default do status quando o comercial ainda não mexeu (status NULL no banco),
@@ -976,6 +991,7 @@
         `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('');
       const destaque = cur === 'venda' ? ' accent-green font-semibold'
         : cur === 'parou' ? ' status-parou'
+        : cur === 'refidelizacao' ? ' status-refidelizacao'
         : '';
       return `<select class="lead-status border border-[color:var(--border)] rounded-lg px-2 py-1 text-xs bg-[color:var(--card)] text-[color:var(--text)]${destaque}"
                 data-session="${escapeHtml(l.session_id || '')}">${opts}</select>`;

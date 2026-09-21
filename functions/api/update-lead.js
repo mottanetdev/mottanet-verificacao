@@ -14,7 +14,7 @@
 
 // 'parou' = parou de responder (lead que sumiu no meio da conversa). Fica entre
 // negociação e venda no funil comercial — não é perda confirmada, é retomada.
-const STATUSES = new Set(['novo', 'qualificado', 'negociacao', 'parou', 'venda', 'perdido']);
+const STATUSES = new Set(['novo', 'qualificado', 'negociacao', 'parou', 'venda', 'perdido', 'refidelizacao']);
 
 export async function onRequestPost(context) {
   const { request, env } = context;

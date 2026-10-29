@@ -176,7 +176,8 @@
         <button class="nav-tab active" data-tab="leads" role="tab" aria-selected="true">Leads</button>
         <button class="nav-tab" data-tab="indicadores" role="tab" aria-selected="false">Indicadores</button>
         <button class="nav-tab" data-tab="rastreamento" role="tab" aria-selected="false">Rastreamento</button>
-        <span id="perfil-nome" class="ml-auto text-xs text-[color:var(--muted)] pb-2"></span>
+        <span id="atualizado-em" class="ml-auto mr-3 text-xs text-[color:var(--muted)] pb-2" title="O painel confere novidades a cada 2 minutos"></span>
+        <span id="perfil-nome" class="text-xs text-[color:var(--muted)] pb-2"></span>
         <button id="sair" type="button" class="ml-3 pb-2 text-xs font-medium text-[color:var(--dim)] hover:text-[color:var(--accent-red)]" title="Sair do painel">Sair</button>
       </nav>
     </div>
@@ -866,7 +867,7 @@
     const r = qs('#scope-regional').value, a = qs('#scope-atendente').value;
     return (r ? `&regional=${r}` : '') + (a ? `&atendente=${a}` : '');
   };
-  const COM_ESCOPO = /^\/api\/(funnel-stats|lead-journeys|lead-utms)/;
+  const COM_ESCOPO = /^\/api\/(funnel-stats|lead-journeys|lead-utms|versao)/;
   const fetchJson = path => fetch(`${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}${COM_ESCOPO.test(path) ? escopoQS() : ''}`).then(r => r.json());
   // Query string do período — os endpoints aceitam `days` OU `from`+`to`.
   const rangeQS = r => (r.from && r.to)
@@ -1413,9 +1414,11 @@
     return [...porSessao.values()].sort((a, b) => Number(b.updated_at) - Number(a.updated_at));
   }
 
-  async function loadLeadJourneys(range) {
+  // `manterPagina`: atualização automática não tira a pessoa da página da tabela
+  // em que ela está; troca de período/filtro volta para a página 1.
+  async function loadLeadJourneys(range, { manterPagina = false } = {}) {
     try { leadRows = await fetchAllLeads(rangeQS(range)); } catch (_) { leadRows = []; }
-    leadPage = 1;
+    if (!manterPagina) leadPage = 1;
     renderLeads();
     renderCidadesOrigem();
     // Se a exportação está aberta espelhando o painel, acompanha a troca de período.
@@ -1889,7 +1892,66 @@
       // Rastreamento (saúde do pixel) é só de administrador e marketing.
       perfil.ve_rastreamento ? loadHealth() : null,
     ]);
+    marcarAtualizado(await lerVersao());
   }
+
+  // -------- Atualização automática --------
+  // A cada 2 minutos (e ao voltar para a aba) o painel pergunta ao servidor se
+  // algo mudou nos leads que esta pessoa vê (/api/versao, consulta curta). Só se
+  // mudou é que recarrega lista, indicadores e cidades. Não atualiza enquanto a
+  // pessoa digita, edita um lead ou está com o detalhe/exportação aberto, para
+  // não mexer na tela debaixo do mouse; tenta de novo no ciclo seguinte.
+  const INTERVALO_ATUALIZA = 2 * 60 * 1000;
+  let versaoAtual = null;
+  let ultimaChecagem = 0;
+  let atualizando = false;
+
+  async function lerVersao() {
+    try {
+      const d = await fetchJson(`/api/versao?${rangeQS(currentRange)}`);
+      return d && d.versao ? d.versao : null;
+    } catch (_) { return null; }
+  }
+
+  function marcarAtualizado(versao) {
+    if (versao) versaoAtual = versao;
+    ultimaChecagem = Date.now();
+    const el = qs('#atualizado-em');
+    if (el) el.textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function telaOcupada() {
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
+    if (!qs('#details-modal').classList.contains('hidden')) return true;
+    if (exportAberto()) return true;
+    return false;
+  }
+
+  async function checarAtualizacao() {
+    if (atualizando || document.hidden || !perfil) return;
+    if (telaOcupada()) return;
+    atualizando = true;
+    try {
+      const v = await lerVersao();
+      if (v && versaoAtual && v !== versaoAtual) {
+        await Promise.all([
+          loadFunnel(currentRange),
+          loadLeadUtms(currentRange),
+          loadLeadJourneys(currentRange, { manterPagina: true }),
+        ]);
+      }
+      marcarAtualizado(v);
+    } finally {
+      atualizando = false;
+    }
+  }
+
+  setInterval(checarAtualizacao, INTERVALO_ATUALIZA);
+  // Voltou para a aba depois de um tempo fora: confere na hora.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - ultimaChecagem > 60 * 1000) checarAtualizacao();
+  });
 
   // -------- Abas --------
   // Trocar de aba só mostra/esconde — não refaz nenhuma requisição.

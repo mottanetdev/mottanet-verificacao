@@ -92,6 +92,11 @@ export async function onRequestPost(context) {
         atendente       = CASE WHEN excluded.regional IS NOT NULL THEN excluded.atendente ELSE funnel_progress.atendente END,
         wa_numero       = CASE WHEN excluded.regional IS NOT NULL THEN excluded.wa_numero ELSE funnel_progress.wa_numero END,
         is_bot          = excluded.is_bot,
+        -- Visitante que volta (cookie de 400 dias) e só agora vira lead: a data
+        -- do lead é a de hoje, não a da 1ª visita. Sem isso o lead caía no dia
+        -- da visita antiga e sumia de "Hoje"/"7 dias" no painel.
+        created_at      = CASE WHEN funnel_progress.lead_submitted = 0 AND excluded.lead_submitted = 1
+                               THEN excluded.created_at ELSE funnel_progress.created_at END,
         updated_at      = excluded.updated_at
     `).bind(
       sessionId, step, uso, tipo, cep, bairro, cidade, uf,

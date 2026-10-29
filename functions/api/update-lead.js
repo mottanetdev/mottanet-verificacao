@@ -11,6 +11,9 @@
 // Atualiza SÓ os campos presentes no body: manda `status` para mudar a etapa,
 // `sale_value` para o valor (número >= 0, ou null para limpar). Se nenhum dos
 // dois vier, é no-op (400).
+//
+// Lead em 'venda' com valor > 0 dispara o evento `Purchase` no Meta, uma vez
+// por lead (functions/api/_venda-meta.js); o resultado volta em `venda_meta`.
 
 // 'parou' = parou de responder (lead que sumiu no meio da conversa). Fica entre
 // negociação e venda no funil comercial — não é perda confirmada, é retomada.
@@ -20,6 +23,7 @@ const STATUSES = new Set(['novo', 'qualificado', 'negociacao', 'parou', 'venda',
   'ja_cliente', 'inviabilidade', 'fidelidade', 'preco', 'scpc', 'prazo', 'taxa', 'outros']);
 
 import { exigir, escopo } from './_auth.js';
+import { enviarVendaMeta } from './_venda-meta.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -84,7 +88,15 @@ export async function onRequestPost(context) {
     if (changes === 0) {
       return json({ error: 'lead não encontrado (sem jornada nesta sessão)' }, 404);
     }
-    return json({ ok: true, session_id: sessionId, changes });
+    // Venda com valor → Purchase no Meta (uma vez por lead; ver _venda-meta.js).
+    // Falha no envio nunca desfaz o que foi salvo.
+    let vendaMeta = null;
+    try {
+      vendaMeta = await enviarVendaMeta(env, sessionId);
+    } catch (e) {
+      vendaMeta = { enviado: false, motivo: 'erro: ' + e.message };
+    }
+    return json({ ok: true, session_id: sessionId, changes, venda_meta: vendaMeta });
   } catch (err) {
     // Migration 0018 ainda não aplicada → coluna status/sale_value inexistente.
     if (/no such column/i.test(err.message || '')) {

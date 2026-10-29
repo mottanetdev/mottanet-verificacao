@@ -4,9 +4,9 @@
 // direto no dashboard. Grava em funnel_progress (1 linha por sessão), a mesma
 // tabela lida por lead-journeys.js e somada por funnel-stats.js.
 //
-// Gated by DASH_KEY — mesma auth admin do resto do painel (quem tem a chave já lê
-// e apaga qualquer lead; editar status/valor é o mesmo nível de acesso), no
-// padrão de functions/api/delete-lead.js.
+// Gated por perfil (functions/api/_auth.js): administrador e marketing editam
+// qualquer lead; atendente, só os atribuídos a ela. Lead fora do escopo do
+// perfil responde 404 (igual a "não existe"), não revela que ele existe.
 //
 // Atualiza SÓ os campos presentes no body: manda `status` para mudar a etapa,
 // `sale_value` para o valor (número >= 0, ou null para limpar). Se nenhum dos
@@ -14,7 +14,12 @@
 
 // 'parou' = parou de responder (lead que sumiu no meio da conversa). Fica entre
 // negociação e venda no funil comercial — não é perda confirmada, é retomada.
-const STATUSES = new Set(['novo', 'qualificado', 'negociacao', 'parou', 'venda', 'perdido', 'refidelizacao']);
+// Motivos de perda (inviabilidade...outros) detalham o 'perdido'; 'perdido'
+// continua valendo para os leads que já estão com ele.
+const STATUSES = new Set(['novo', 'qualificado', 'negociacao', 'parou', 'venda', 'perdido', 'refidelizacao',
+  'ja_cliente', 'inviabilidade', 'fidelidade', 'preco', 'scpc', 'prazo', 'taxa', 'outros']);
+
+import { exigir, escopo } from './_auth.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -23,9 +28,9 @@ export async function onRequestPost(context) {
   try { body = await request.json(); } catch (_) {}
 
   const key = body.key || new URL(request.url).searchParams.get('key');
-  if (!env.DASH_KEY || key !== env.DASH_KEY) {
-    return json({ error: 'Unauthorized' }, 401);
-  }
+  const { perfil, erro } = exigir(env, key);
+  if (erro) return erro;
+  const esc = escopo(perfil, null, '');
 
   const sessionId = (body.session_id || '').trim();
   if (!sessionId) {
@@ -43,6 +48,14 @@ export async function onRequestPost(context) {
     }
     sets.push('status = ?');
     binds.push(status);
+    // Data da venda: marca a primeira vez que vira 'venda' e limpa se sair dela,
+    // para medir conversão por período/atendente (updated_at muda a cada passo).
+    if (status === 'venda') {
+      sets.push('venda_em = COALESCE(venda_em, ?)');
+      binds.push(Math.floor(Date.now() / 1000));
+    } else {
+      sets.push('venda_em = NULL');
+    }
   }
 
   if ('sale_value' in body) {
@@ -64,8 +77,8 @@ export async function onRequestPost(context) {
 
   try {
     const res = await env.DB.prepare(
-      `UPDATE funnel_progress SET ${sets.join(', ')} WHERE session_id = ?`
-    ).bind(...binds, sessionId).run();
+      `UPDATE funnel_progress SET ${sets.join(', ')} WHERE session_id = ?${esc.and}`
+    ).bind(...binds, sessionId, ...esc.binds).run();
 
     const changes = res?.meta?.changes ?? 0;
     if (changes === 0) {
@@ -75,7 +88,7 @@ export async function onRequestPost(context) {
   } catch (err) {
     // Migration 0018 ainda não aplicada → coluna status/sale_value inexistente.
     if (/no such column/i.test(err.message || '')) {
-      return json({ error: 'Recurso de vendas ainda não ativado no banco (falta aplicar a migration 0018).' }, 400);
+      return json({ error: 'Recurso ainda não ativado no banco (falta aplicar as migrations 0018/0019).' }, 400);
     }
     return json({ error: err.message }, 500);
   }

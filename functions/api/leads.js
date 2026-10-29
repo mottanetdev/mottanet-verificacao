@@ -7,14 +7,14 @@
 // Source: event_log (Lead / LeadQualificado / Contact) LEFT JOIN sessions via
 // session_id. Bots are excluded by default; pass include_bots=1 to see them.
 
+import { exigir } from './_auth.js';
+
 export async function onRequestGet(context) {
   const { request, env } = context;
 
   const url = new URL(request.url);
-  const key = url.searchParams.get('key');
-  if (!env.DASH_KEY || key !== env.DASH_KEY) {
-    return json({ error: 'Unauthorized' }, 401);
-  }
+  const { erro } = exigir(env, url.searchParams.get('key'), { veTudo: true });
+  if (erro) return erro;
 
   const days = clampInt(url.searchParams.get('days'), 30, 1, 365);
   const limit = clampInt(url.searchParams.get('limit'), 100, 1, 500);

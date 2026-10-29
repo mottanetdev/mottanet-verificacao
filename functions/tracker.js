@@ -116,6 +116,16 @@ export async function onRequestPost(context) {
     const hashedPh = await sha256(normalizePhone(userData.ph, env.DEFAULT_COUNTRY_CODE));
     const hashedExternalId = await sha256(externalId);
 
+    // Endereço (cidade/UF/CEP do CEP consultado na página) — mais chaves de
+    // Advanced Matching = nota de correspondência maior. Spec do Meta: cidade em
+    // a-z sem espaço/acento ("saojosedaboavista"), UF em 2 letras minúsculas,
+    // CEP só dígitos, país ISO de 2 letras (vai sempre, mesmo sem endereço).
+    const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const hashedCt = await sha256(semAcento(userData.ct).replace(/[^a-z]/g, ''));
+    const hashedSt = await sha256(semAcento(userData.st).replace(/[^a-z]/g, '').slice(0, 2));
+    const hashedZp = await sha256(String(userData.zp || '').replace(/\D/g, ''));
+    const hashedCountry = await sha256(semAcento(userData.country || env.DEFAULT_COUNTRY || 'br').replace(/[^a-z]/g, ''));
+
     // --- Bot detection ---
     const { isBot, botReason } = detectBot(userAgent);
 
@@ -126,7 +136,7 @@ export async function onRequestPost(context) {
     // crawl (WhatsApp preview, Slackbot, facebookexternalhit, etc.)
     // would burn a Meta CAPI event and pollute the Pixel.
     const results = isBot ? [] : await Promise.allSettled([
-      sendToMeta({ body, customData, clientIp, userAgent, fbp, fbc, hashedEm, hashedFn, hashedLn, hashedPh, hashedExternalId, sessionData, env }),
+      sendToMeta({ body, customData, clientIp, userAgent, fbp, fbc, hashedEm, hashedFn, hashedLn, hashedPh, hashedExternalId, hashedCt, hashedSt, hashedZp, hashedCountry, sessionData, env }),
       sendToGA4({ body, customData, gaClientId, gaSessionId, hashedEm, env }),
     ]);
 
@@ -221,7 +231,7 @@ export async function onRequestPost(context) {
 // -------------------------------------------------------
 // META CAPI
 // -------------------------------------------------------
-async function sendToMeta({ body, customData, clientIp, userAgent, fbp, fbc, hashedEm, hashedFn, hashedLn, hashedPh, hashedExternalId, sessionData, env }) {
+async function sendToMeta({ body, customData, clientIp, userAgent, fbp, fbc, hashedEm, hashedFn, hashedLn, hashedPh, hashedExternalId, hashedCt, hashedSt, hashedZp, hashedCountry, sessionData, env }) {
   if (!env.META_PIXEL_ID || !env.META_ACCESS_TOKEN) {
     return { skipped: 'missing meta env', payload: null, response: null };
   }
@@ -236,6 +246,10 @@ async function sendToMeta({ body, customData, clientIp, userAgent, fbp, fbc, has
   if (hashedLn) metaUserData.ln = [hashedLn];
   if (hashedPh) metaUserData.ph = [hashedPh];
   if (hashedExternalId) metaUserData.external_id = [hashedExternalId];
+  if (hashedCt) metaUserData.ct = [hashedCt];
+  if (hashedSt) metaUserData.st = [hashedSt];
+  if (hashedZp) metaUserData.zp = [hashedZp];
+  if (hashedCountry) metaUserData.country = [hashedCountry];
   if (fbp) metaUserData.fbp = fbp;
   if (fbc) metaUserData.fbc = fbc;
 

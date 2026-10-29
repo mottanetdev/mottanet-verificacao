@@ -1,5 +1,5 @@
 // GET /api/lead-journeys?key=...&days=30&limit=100
-//     /api/lead-journeys?key=...&from=2026-08-01&to=2026-08-17&limit=500&offset=500
+//     /api/lead-journeys?key=...&from=2026-08-01&to=2026-08-17&limit=500&cursor=<proximo>
 //
 // Lista de "leads cadastrados" — UMA linha por VISITANTE que enviou os dados.
 // Fonte: funnel_progress (jornada do quiz, gravada por /funnel — NÃO depende de
@@ -9,21 +9,28 @@
 // vão pro Meta agora, então os eventos por caminho não existem mais.)
 
 import { resolveRange } from './_range.js';
+import { exigir, escopo } from './_auth.js';
+import { chaveCidade } from '../../config/regionais.js';
 
 export async function onRequestGet(context) {
   const { request, env } = context;
 
   const url = new URL(request.url);
-  const key = url.searchParams.get('key');
-  if (!env.DASH_KEY || key !== env.DASH_KEY) {
-    return json({ error: 'Unauthorized' }, 401);
-  }
+  const { perfil, erro } = exigir(env, url.searchParams.get('key'));
+  if (erro) return erro;
+  // Atendente só recebe os leads dela; administrador e marketing, todos.
+  const esc = escopo(perfil, url);
 
   const { since, until, days, from, to } = resolveRange(url, env);
   const limit = clampInt(url.searchParams.get('limit'), 100, 1, 500);
-  // Paginação: o painel busca página a página até vir menos que `limit`, então
-  // período com mais de 500 leads não fica cortado na tabela nem no CSV.
-  const offset = clampInt(url.searchParams.get('offset'), 0, 0, 1000000);
+  // Paginação por MARCADOR (keyset): cada página devolve `proximo` (created_at e
+  // session_id da última linha) e a seguinte começa logo depois dele. Com OFFSET
+  // o banco relia e descartava todas as páginas anteriores a cada nova página —
+  // o custo crescia ao quadrado com o número de leads. Assim cada página lê só
+  // as suas linhas. Período com mais de 500 leads continua inteiro na tabela/CSV.
+  const cursor = lerCursor(url.searchParams.get('cursor'));
+  const cursorSql = cursor ? ' AND (fp.created_at < ? OR (fp.created_at = ? AND fp.session_id < ?))' : '';
+  const cursorBinds = cursor ? [cursor.criado, cursor.criado, cursor.sessao] : [];
 
   // `withSale` seleciona as colunas do pipeline comercial (migration 0018). Se a
   // migration ainda não foi aplicada, fazemos fallback para NULL — o painel
@@ -32,6 +39,7 @@ export async function onRequestGet(context) {
   const query = withSale => `
       SELECT
         fp.session_id,
+        fp.created_at,
         fp.updated_at,
         fp.viability,
         fp.nome,
@@ -46,6 +54,9 @@ export async function onRequestGet(context) {
         fp.uf,
         fp.distance_m,
         fp.contact_clicked,
+        fp.regional,
+        fp.atendente,
+        fp.venda_em,
         s.utm_source,
         s.utm_medium,
         s.utm_campaign,
@@ -57,22 +68,28 @@ export async function onRequestGet(context) {
       WHERE fp.is_bot = 0
         AND fp.lead_submitted = 1
         AND fp.created_at >= ?
-        AND fp.created_at <  ?
+        AND fp.created_at <  ?${esc.and}${cursorSql}
       -- Ordem estável p/ paginar: created_at nunca muda (updated_at muda a cada
       -- passo do quiz e embaralharia as páginas). O painel reordena por
       -- updated_at na hora de mostrar.
       ORDER BY fp.created_at DESC, fp.session_id DESC
-      LIMIT ? OFFSET ?`;
+      LIMIT ?`;
 
   try {
+    const binds = [since, until, ...esc.binds, ...cursorBinds, limit];
     let rows;
     try {
-      rows = await env.DB.prepare(query(true)).bind(since, until, limit, offset).all();
+      rows = await env.DB.prepare(query(true)).bind(...binds).all();
     } catch (_) {
       // Provável "no such column: fp.status" (migration 0018 ainda não aplicada).
-      rows = await env.DB.prepare(query(false)).bind(since, until, limit, offset).all();
+      rows = await env.DB.prepare(query(false)).bind(...binds).all();
     }
-    return json({ days, from, to, leads: rows.results || [] });
+    // `cidade_chave` = mesma chave de /api/funnel-stats (cidades), para o painel
+    // filtrar a lista ao clicar numa cidade mesmo com grafias diferentes.
+    const leads = (rows.results || []).map(l => ({ ...l, cidade_chave: chaveCidade(l.cidade, l.uf) }));
+    const ultimo = leads[leads.length - 1];
+    const proximo = leads.length === limit && ultimo ? `${ultimo.created_at}:${ultimo.session_id}` : null;
+    return json({ days, from, to, leads, proximo });
   } catch (err) {
     return json({ error: err.message }, 500);
   }
@@ -86,6 +103,18 @@ function json(body, status = 200) {
       'Access-Control-Allow-Origin': '*',
     },
   });
+}
+
+// "<created_at>:<session_id>" -> { criado, sessao } (ou null se inválido).
+// session_id é um UUID (sem ":"), então o primeiro ":" separa os dois.
+function lerCursor(raw) {
+  if (!raw) return null;
+  const i = raw.indexOf(':');
+  if (i <= 0) return null;
+  const criado = parseInt(raw.slice(0, i), 10);
+  const sessao = raw.slice(i + 1);
+  if (Number.isNaN(criado) || !sessao) return null;
+  return { criado, sessao };
 }
 
 function clampInt(raw, fallback, min, max) {

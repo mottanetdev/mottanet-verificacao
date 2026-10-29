@@ -1,3 +1,5 @@
+import { exigir } from './_auth.js';
+
 export async function onRequestGet(context) {
   const { request, env } = context;
 
@@ -6,15 +8,10 @@ export async function onRequestGet(context) {
     'Content-Type': 'application/json',
   };
 
-  // Simple auth via query param — same pattern as /api/events
+  // Vendas de plataforma (webhooks): só administrador e marketing.
   const url = new URL(request.url);
-  const key = url.searchParams.get('key');
-  if (!env.DASH_KEY || key !== env.DASH_KEY) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-      status: 401,
-      headers: corsHeaders,
-    });
-  }
+  const { erro } = exigir(env, url.searchParams.get('key'), { veTudo: true });
+  if (erro) return erro;
 
   const limit = Math.min(parseInt(url.searchParams.get('limit') || '50', 10), 200);
   const offset = parseInt(url.searchParams.get('offset') || '0', 10);

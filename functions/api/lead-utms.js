@@ -8,6 +8,7 @@
 // chave para avaliar campanhas de Meta Ads.
 
 import { resolveRange } from './_range.js';
+import { exigir, escopo } from './_auth.js';
 
 const DIMENSIONS = {
   source: 'utm_source',
@@ -21,38 +22,56 @@ export async function onRequestGet(context) {
   const { request, env } = context;
 
   const url = new URL(request.url);
-  const key = url.searchParams.get('key');
-  if (!env.DASH_KEY || key !== env.DASH_KEY) {
-    return json({ error: 'Unauthorized' }, 401);
-  }
+  const { perfil, erro } = exigir(env, url.searchParams.get('key'));
+  if (erro) return erro;
+  const esc = escopo(perfil, url);
 
   const { since, until, days, from, to } = resolveRange(url, env);
 
   try {
-    const out = {};
+    // UMA consulta agrupada pelas 5 UTMs juntas (antes era uma por dimensão,
+    // cada uma relendo os mesmos leads — a maior fonte de leitura do painel).
+    // As 5 tabelas saem somando essas combinações em JS (porDimensao).
     // Column names come from a fixed allowlist (DIMENSIONS) — never from user
     // input — so this interpolation is safe.
-    for (const [dim, col] of Object.entries(DIMENSIONS)) {
-      const rows = await env.DB.prepare(`
+    const cols = Object.entries(DIMENSIONS)
+      .map(([dim, col]) => `COALESCE(NULLIF(s.${col}, ''), '(direto)') AS ${dim}`)
+      .join(',\n          ');
+    const rows = await env.DB.prepare(`
         SELECT
-          COALESCE(NULLIF(s.${col}, ''), '(direto)') AS value,
+          ${cols},
           COUNT(*) AS leads,
           SUM(CASE WHEN fp.viability = 'hot' THEN 1 ELSE 0 END) AS qualificados
         FROM funnel_progress fp
         LEFT JOIN sessions s ON fp.session_id = s.session_id
         WHERE fp.is_bot = 0 AND fp.lead_submitted = 1
-          AND fp.created_at >= ? AND fp.created_at < ?
-        GROUP BY value
-        ORDER BY leads DESC
-        LIMIT 50
-      `).bind(since, until).all();
-      out[dim] = rows.results || [];
-    }
+          AND fp.created_at >= ? AND fp.created_at < ?${esc.and}
+        GROUP BY ${Object.keys(DIMENSIONS).join(', ')}
+      `).bind(since, until, ...esc.binds).all();
 
-    return json({ days, from, to, dimensions: out });
+    return json({ days, from, to, dimensions: porDimensao(rows.results || []) });
   } catch (err) {
     return json({ error: err.message }, 500);
   }
+}
+
+// Soma as combinações de UTM em uma tabela por dimensão: mesmo formato e mesma
+// ordem de antes (leads desc, no máximo 50 linhas por dimensão).
+export function porDimensao(rows) {
+  const out = {};
+  for (const dim of Object.keys(DIMENSIONS)) {
+    const m = new Map();
+    for (const r of rows) {
+      const o = m.get(r[dim]) || { value: r[dim], leads: 0, qualificados: 0 };
+      o.leads += Number(r.leads || 0);
+      o.qualificados += Number(r.qualificados || 0);
+      m.set(r[dim], o);
+    }
+    out[dim] = [...m.values()]
+      .sort((a, b) => b.leads - a.leads || String(a.value).localeCompare(String(b.value)))
+      .slice(0, 50);
+  }
+  return out;
 }
 
 function json(body, status = 200) {

@@ -6,12 +6,13 @@
 //   - sessions       (attribution)
 // All keyed by session_id, so one call erases the whole visitor.
 //
-// Gated by DASH_KEY — the same admin auth the rest of the dashboard uses. This
-// is the dashboard's "delete this lead" action, not an external write, so it
-// intentionally reuses DASH_KEY (anyone with it can already read every lead).
+// Só o ADMINISTRADOR apaga (functions/api/_auth.js): marketing e atendentes
+// recebem 403, mesmo vendo o lead.
 //
 // DESTRUCTIVE and irreversible at the app level — recover via D1 Time Travel
 // if needed (`wrangler d1 time-travel`).
+
+import { exigir } from './_auth.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -20,9 +21,8 @@ export async function onRequestPost(context) {
   try { body = await request.json(); } catch (_) {}
 
   const key = body.key || new URL(request.url).searchParams.get('key');
-  if (!env.DASH_KEY || key !== env.DASH_KEY) {
-    return json({ error: 'Unauthorized' }, 401);
-  }
+  const { erro } = exigir(env, key, { soAdmin: true });
+  if (erro) return erro;
 
   const sessionId = (body.session_id || '').trim();
   if (!sessionId) {

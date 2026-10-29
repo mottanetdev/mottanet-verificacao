@@ -11,36 +11,42 @@
 // com exatamente o mesmo filtro de data para devolver um punhado de números.
 // Com o painel sendo aberto ~200x/dia isso sozinho passou de 6 milhões de linhas
 // lidas por dia e estourou o limite do D1, derrubando o painel E a gravação de
-// leads. Agora é uma varredura por finalidade:
+// leads. Agora são duas varreduras dos visitantes + uma só dos leads:
 //
-//   1. porDia    — totais e série diária (era: visitantes, funil, WhatsApp,
-//                  total de leads, vendas/receita e série diária = 6 consultas)
-//   2. porResposta — distribuições do quiz (era: uso, tipo, viability e
-//                  leads por caminho = 4 consultas)
-//   3. porBairro — top regiões (1 consulta, agrupamento diferente)
+//   1+2. grupos  — série diária, funil, WhatsApp, vendas/receita, distribuições
+//                  do quiz e comparativo por atendente, tudo de UMA varredura
+//                  agrupada por dia+atendente+respostas (separarGrupos)
+//   3. porBairro — top regiões (agrupamento diferente)
+//   4. porCidade — leads por cidade; só lê as linhas de lead (índice parcial)
 //
 // Os números devolvidos são idênticos aos de antes; o que mudou é quantas vezes
 // a tabela é lida. Ao mexer aqui, mantenha essa regra: agrupar no SQL e somar em
 // JS custa uma varredura; cada consulta nova custa outra.
 
 import { resolveRange, tzOffsetSeconds } from './_range.js';
+import { exigir, escopo, permite } from './_auth.js';
+import { cidadesAtendidas, chaveCidade, cidadeOficial } from '../../config/regionais.js';
 
 export async function onRequestGet(context) {
   const { request, env } = context;
 
   const url = new URL(request.url);
-  const key = url.searchParams.get('key');
-  if (!env.DASH_KEY || key !== env.DASH_KEY) {
-    return json({ error: 'Unauthorized' }, 401);
-  }
+  const { perfil, erro } = exigir(env, url.searchParams.get('key'));
+  if (erro) return erro;
+  // Filtro por perfil (atendente só vê o seu) + ?regional= / ?atendente= opcionais.
+  // Entra nas 3 consultas como mais um AND — continua sendo 3 varreduras.
+  const esc = escopo(perfil, url, '');
 
   const { since, until, days, from, to } = resolveRange(url, env);
   const tzOffset = tzOffsetSeconds(env.TIMEZONE_OFFSET);
 
   try {
-    // ---- 1. Uma linha por DIA, com todos os totais do período.
-    // Somando as linhas em JS temos visitantes, etapas do funil, WhatsApp,
-    // total de leads e vendas/receita; as linhas em si já são a série diária.
+    // ---- 1+2. UMA varredura para a série diária E para as distribuições.
+    // Agrupa por dia + regional/atendente + respostas do quiz. São poucas
+    // combinações por dia, então o resultado continua pequeno; somando em JS
+    // (separarGrupos) saem as duas visões de antes — a série por dia e as
+    // combinações de resposta/atendente — com os MESMOS números. Antes eram duas
+    // consultas varrendo exatamente as mesmas linhas.
     // O corte do dia usa o MESMO fuso de _range.js — em UTC, a virada da
     // meia-noite jogaria leads para o dia errado e a série não fecharia com os
     // totais.
@@ -48,69 +54,113 @@ export async function onRequestGet(context) {
     // `withSale`: as colunas do pipeline comercial vêm da migration 0018. Se ela
     // ainda não foi aplicada, refaz sem elas (vendas/receita zerados) em vez de
     // derrubar o painel inteiro — mesmo padrão de api/lead-journeys.js.
-    const porDiaSql = withSale => `
+    const gruposSql = withSale => `
       SELECT
         strftime('%Y-%m-%d', created_at + ?, 'unixepoch')  AS dia,
-        COUNT(*)                                           AS visitors,
-        SUM(CASE WHEN uso  IS NOT NULL THEN 1 ELSE 0 END)  AS answered_uso,
-        SUM(CASE WHEN tipo IS NOT NULL THEN 1 ELSE 0 END)  AS answered_tipo,
+        regional, atendente, uso, tipo, viability,
+        COUNT(*)                                           AS n,
         SUM(CASE WHEN cep  IS NOT NULL THEN 1 ELSE 0 END)  AS entered_cep,
         SUM(reached_result)                                AS reached_result,
         SUM(contact_clicked)                               AS contacts,
         SUM(lead_submitted)                                AS leads,
-        SUM(CASE WHEN viability IN ('hot','warm') THEN 1 ELSE 0 END)               AS wa_reached,
-        SUM(CASE WHEN viability IN ('hot','warm') THEN contact_clicked ELSE 0 END) AS wa_contacted,
         ${withSale
           ? `SUM(CASE WHEN status = 'venda' THEN 1 ELSE 0 END)                        AS vendas,
              COALESCE(SUM(CASE WHEN status = 'venda' THEN sale_value ELSE 0 END), 0) AS receita`
           : `0 AS vendas, 0 AS receita`}
       FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ? AND created_at < ?
-      GROUP BY dia ORDER BY dia`;
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ?${esc.and}
+      GROUP BY dia, regional, atendente, uso, tipo, viability`;
 
-    let porDia;
+    let grupos;
     try {
-      porDia = await env.DB.prepare(porDiaSql(true)).bind(tzOffset, since, until).all();
+      grupos = await env.DB.prepare(gruposSql(true)).bind(tzOffset, since, until, ...esc.binds).all();
     } catch (_) {
       // Provável "no such column: status" (migration 0018 ainda não aplicada).
-      porDia = await env.DB.prepare(porDiaSql(false)).bind(tzOffset, since, until).all();
+      grupos = await env.DB.prepare(gruposSql(false)).bind(tzOffset, since, until, ...esc.binds).all();
     }
-
-    // ---- 2. Uma linha por combinação de respostas do quiz.
-    // São poucas combinações (4 usos × 2 tipos × 4 caminhos), então o resultado é
-    // pequeno e dá para derivar as três distribuições e os leads por caminho.
-    const porResposta = await env.DB.prepare(`
-      SELECT uso, tipo, viability,
-             COUNT(*)            AS n,
-             SUM(lead_submitted) AS leads
-      FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ? AND created_at < ?
-      GROUP BY uso, tipo, viability
-    `).bind(since, until).all();
+    const { porDia, porResposta } = separarGrupos(grupos.results || []);
 
     // ---- 3. Top regiões (agrupamento por bairro, não dá para juntar acima).
     const porBairro = await env.DB.prepare(`
       SELECT bairro AS label, cidade, COUNT(*) AS count
       FROM funnel_progress
-      WHERE is_bot = 0 AND created_at >= ? AND created_at < ?
+      WHERE is_bot = 0 AND created_at >= ? AND created_at < ?${esc.and}
         AND bairro IS NOT NULL AND bairro != ''
       GROUP BY bairro, cidade ORDER BY count DESC LIMIT 12
-    `).bind(since, until).all();
+    `).bind(since, until, ...esc.binds).all();
+
+    // ---- 4. Leads por cidade. Só lê as linhas de LEAD (índice parcial
+    // idx_funnel_progress_leads, migration 0019) — uma fração dos visitantes —,
+    // então não pesa como as outras. Cidades atendidas sem lead entram na hora de
+    // montar a resposta (montarCidades), sem consulta.
+    const porCidade = await env.DB.prepare(`
+      SELECT cidade, uf, regional, atendente,
+             COUNT(*)           AS leads,
+             SUM(contact_clicked) AS contatos,
+             SUM(CASE WHEN status = 'venda' THEN 1 ELSE 0 END)                        AS vendas,
+             COALESCE(SUM(CASE WHEN status = 'venda' THEN sale_value ELSE 0 END), 0) AS receita
+      FROM funnel_progress
+      WHERE is_bot = 0 AND lead_submitted = 1 AND created_at >= ? AND created_at < ?${esc.and}
+      GROUP BY cidade, uf, regional, atendente
+    `).bind(since, until, ...esc.binds).all();
 
     return json(montarPayload({
       days, from, to,
-      porDia: porDia.results || [],
-      porResposta: porResposta.results || [],
+      porDia,
+      porResposta,
       porBairro: porBairro.results || [],
+      cidades: montarCidades(porCidade.results || [], perfil, url),
     }));
   } catch (err) {
     return json({ error: err.message }, 500);
   }
 }
 
+// Divide as linhas da consulta 1+2 nas duas visões de antes:
+//   porDia      — uma linha por dia (visitantes, funil, WhatsApp, leads, vendas)
+//   porResposta — uma linha por regional/atendente/uso/tipo/caminho
+// Função pura: as somas são as mesmas que o SQL antigo fazia em cada consulta.
+export function separarGrupos(rows) {
+  const num = v => Number(v || 0);
+  const dias = new Map();
+  const respostas = new Map();
+  for (const r of rows) {
+    const n = num(r.n);
+    const d = dias.get(r.dia) || { dia: r.dia, visitors: 0, answered_uso: 0, answered_tipo: 0, entered_cep: 0,
+      reached_result: 0, contacts: 0, leads: 0, wa_reached: 0, wa_contacted: 0, vendas: 0, receita: 0 };
+    d.visitors += n;
+    if (r.uso != null) d.answered_uso += n;
+    if (r.tipo != null) d.answered_tipo += n;
+    d.entered_cep += num(r.entered_cep);
+    d.reached_result += num(r.reached_result);
+    d.contacts += num(r.contacts);
+    d.leads += num(r.leads);
+    if (r.viability === 'hot' || r.viability === 'warm') {
+      d.wa_reached += n;
+      d.wa_contacted += num(r.contacts);
+    }
+    d.vendas += num(r.vendas);
+    d.receita += num(r.receita);
+    dias.set(r.dia, d);
+
+    const k = [r.regional, r.atendente, r.uso, r.tipo, r.viability].join('|');
+    const p = respostas.get(k) || { regional: r.regional, atendente: r.atendente, uso: r.uso, tipo: r.tipo,
+      viability: r.viability, n: 0, leads: 0, vendas: 0, receita: 0 };
+    p.n += n;
+    p.leads += num(r.leads);
+    p.vendas += num(r.vendas);
+    p.receita += num(r.receita);
+    respostas.set(k, p);
+  }
+  return {
+    porDia: [...dias.values()].sort((a, b) => String(a.dia).localeCompare(String(b.dia))),
+    porResposta: [...respostas.values()],
+  };
+}
+
 // Monta a resposta a partir dos resultados das 3 consultas. Função pura, sem
 // banco nem rede, para poder ser testada contra a versão antiga linha a linha.
-export function montarPayload({ days, from, to, porDia, porResposta, porBairro }) {
+export function montarPayload({ days, from, to, porDia, porResposta, porBairro, cidades = [] }) {
   const num = v => Number(v || 0);
   const soma = campo => porDia.reduce((s, r) => s + num(r[campo]), 0);
 
@@ -165,12 +215,72 @@ export function montarPayload({ days, from, to, porDia, porResposta, porBairro }
       abandon_rate: reached > 0 ? (reached - contacted) / reached : 0,
     },
     top_bairros: porBairro,
+    comparativo: comparativo(porResposta),
+    cidades,
     daily: porDia.map(r => ({
       dia: r.dia,
       visitantes: num(r.visitors),
       leads: num(r.leads),
     })),
   };
+}
+
+// Uma linha por cidade com leads, contatos de WhatsApp, vendas e receita. Grafias
+// diferentes da mesma cidade somam na mesma linha (chaveCidade). Cidades
+// atendidas que o perfil pode ver aparecem mesmo com zero lead — saber onde NÃO
+// está vindo lead também é informação de gestão. Cidades fora da lista (leads
+// 'fora de área') aparecem só se tiveram lead.
+function montarCidades(rows, perfil, url) {
+  const num = v => Number(v || 0);
+  const m = new Map();
+  for (const c of cidadesAtendidas()) {
+    if (!permite(perfil, url, c)) continue;
+    m.set(chaveCidade(c.cidade, c.uf), {
+      chave: chaveCidade(c.cidade, c.uf), cidade: c.cidade, uf: c.uf,
+      regional: c.regional, atendente: c.atendente, atendida: true,
+      leads: 0, contatos: 0, vendas: 0, receita: 0,
+    });
+  }
+  for (const r of rows) {
+    const chave = chaveCidade(r.cidade, r.uf);
+    let o = m.get(chave);
+    if (!o) {
+      const of = cidadeOficial(r.cidade, r.uf);
+      o = {
+        chave, cidade: of ? of.cidade : (r.cidade || null), uf: of ? of.uf : (r.uf || ''),
+        regional: r.regional ?? null, atendente: r.atendente ?? null, atendida: !!of,
+        leads: 0, contatos: 0, vendas: 0, receita: 0,
+      };
+      m.set(chave, o);
+    }
+    o.leads += num(r.leads);
+    o.contatos += num(r.contatos);
+    o.vendas += num(r.vendas);
+    o.receita += num(r.receita);
+  }
+  return [...m.values()]
+    .map(o => ({ ...o, receita: Math.round(o.receita * 100) / 100 }))
+    .sort((a, b) => b.leads - a.leads || String(a.cidade).localeCompare(String(b.cidade), 'pt-BR'));
+}
+
+// Uma linha por regional/atendente (visitantes, leads, vendas, receita), somada
+// a partir das mesmas linhas da consulta 2. Linhas antigas sem regional (antes
+// do backfill) entram como regional null.
+function comparativo(porResposta) {
+  const num = v => Number(v || 0);
+  const m = new Map();
+  porResposta.forEach(r => {
+    const k = (r.regional ?? '') + '|' + (r.atendente ?? '');
+    const o = m.get(k) || { regional: r.regional ?? null, atendente: r.atendente ?? null, visitantes: 0, leads: 0, vendas: 0, receita: 0 };
+    o.visitantes += num(r.n);
+    o.leads += num(r.leads);
+    o.vendas += num(r.vendas);
+    o.receita += num(r.receita);
+    m.set(k, o);
+  });
+  return [...m.values()]
+    .map(o => ({ ...o, receita: Math.round(o.receita * 100) / 100 }))
+    .sort((a, b) => String(a.regional).localeCompare(String(b.regional)) || num(a.atendente) - num(b.atendente));
 }
 
 function json(body, status = 200) {

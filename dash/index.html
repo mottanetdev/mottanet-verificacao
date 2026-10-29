@@ -72,6 +72,20 @@
     background: #fefce8 !important;
     font-weight: 600;
   }
+  /* Motivos de perda (inviabilidade, preço, SCPC...): destaque vermelho. */
+  .status-perda {
+    color: #b91c1c !important;
+    border-color: #dc2626 !important;
+    background: #fef2f2 !important;
+    font-weight: 600;
+  }
+  /* Já é cliente: destaque roxo. */
+  .status-cliente {
+    color: #6b21a8 !important;
+    border-color: #9333ea !important;
+    background: #faf5ff !important;
+    font-weight: 600;
+  }
   .accent-purple { color: var(--brand-600);    }
   .range-btn { padding: 0.375rem 0.75rem; font-size: 0.8125rem; font-weight: 500; border: 1px solid var(--border); background: var(--card); border-radius: 8px; cursor: pointer; color: var(--dim); display: inline-flex; align-items: center; gap: 0.3rem; transition: background .15s, color .15s, border-color .15s; }
   .range-btn:hover:not(:disabled) { border-color: var(--brand-300); color: var(--text); }
@@ -88,11 +102,31 @@
   .fade-in { animation: fadeIn 0.25s ease-out; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
   /* Funil */
-  .funnel-bar { background: var(--brand); height: 26px; border-radius: 5px; transition: width .5s ease; }
-  .funnel-step.gargalo .funnel-bar { background: var(--brand-600); }
+  /* Funil cônico: cada etapa é um trapézio centralizado (clip-path) que começa
+     na largura da etapa e termina na largura da próxima. Rótulo à esquerda,
+     números à direita, para caber mesmo quando a etapa fica estreita. */
+  .funil { display: flex; flex-direction: column; gap: 3px; }
+  .funil-linha { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(240px, 2.2fr) minmax(180px, 1fr); align-items: center; gap: 18px; }
+  .funil-rotulo { text-align: right; font-size: 0.875rem; color: var(--dim); line-height: 1.3; }
+  .funil-seg { height: 50px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; font-size: 0.9375rem; font-variant-numeric: tabular-nums; transition: clip-path .6s ease; }
+  .funil-num { font-size: 0.875rem; line-height: 1.35; }
   .funnel-drop { color: var(--accent-red); font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) {
+    .funil-linha { grid-template-columns: 1fr; gap: 4px; }
+    .funil-rotulo { text-align: left; }
+  }
   .chip { display: inline-flex; align-items: center; gap: .35rem; font-size: 0.75rem; padding: .25rem .6rem; border-radius: 999px; background: var(--brand-100); color: var(--brand); font-weight: 500; }
   .icon { width: 1em; height: 1em; flex-shrink: 0; }
+  /* Selo colorido com o nome da atendente: cor fixa por atendente, igual em todo
+     o painel. Fora do verde/vermelho/âmbar, que aqui já significam venda,
+     perda e Google Ads. */
+  .chip-at { display: inline-flex; align-items: center; gap: .4rem; font-size: 0.75rem; font-weight: 600; padding: .2rem .6rem; border-radius: 999px; white-space: nowrap; }
+  .chip-at::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+  .at-1 { background: #ede9fe; color: #5b21b6; } /* atendente 1 (R1)       — violeta */
+  .at-2 { background: #ccfbf1; color: #115e59; } /* atendente 2 (R2 A)     — verde-água */
+  .at-3 { background: #fce7f3; color: #9d174d; } /* atendente 3 (R2 B)     — rosa */
+  .at-4 { background: #e0e7ff; color: #3730a3; } /* atendente 4 (R3)       — índigo */
+  .at-5 { background: #e0f2fe; color: #075985; } /* atendente 5 (Curitiba) — azul-céu */
   .badge { display:inline-block; font-size: 0.6875rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
   .badge-lead { background:#dbeafe; color:#1e40af; }
   .badge-qual { background:#dcfce7; color:#166534; }
@@ -107,7 +141,7 @@
 </head>
 <body>
 
-<!-- Auth gate: pulls ?key= from URL, falls back to sessionStorage, prompts if missing -->
+<!-- Auth gate: senha digitada aqui (nunca pela URL), guardada só na aba (sessionStorage) até "Sair" -->
 <div id="app" class="hidden min-h-screen">
 
   <header class="border-b border-[color:var(--border)] bg-white">
@@ -142,6 +176,8 @@
         <button class="nav-tab active" data-tab="leads" role="tab" aria-selected="true">Leads</button>
         <button class="nav-tab" data-tab="indicadores" role="tab" aria-selected="false">Indicadores</button>
         <button class="nav-tab" data-tab="rastreamento" role="tab" aria-selected="false">Rastreamento</button>
+        <span id="perfil-nome" class="ml-auto text-xs text-[color:var(--muted)] pb-2"></span>
+        <button id="sair" type="button" class="ml-3 pb-2 text-xs font-medium text-[color:var(--dim)] hover:text-[color:var(--accent-red)]" title="Sair do painel">Sair</button>
       </nav>
     </div>
   </header>
@@ -151,8 +187,10 @@
     <!-- ABA: LEADS — operação do comercial -->
     <div id="tab-leads" class="tab-panel space-y-6" role="tabpanel">
 
-      <!-- Resumo do período (ids próprios; os KPIs completos ficam em Indicadores) -->
-      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Resumo do período (ids próprios; os KPIs completos ficam em Indicadores).
+           Atendentes das regionais não têm a aba Indicadores: para elas este
+           resumo some e os 10 KPIs completos (#kpis-completos) vêm para cá. -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="kpis-resumo">
         <div class="card p-4">
           <div class="kpi-label">Leads no período</div>
           <div class="kpi-value-sm mt-1" id="kpi2-leads">—</div>
@@ -171,6 +209,39 @@
         </div>
       </section>
 
+    <!-- Leads por cidade: clicar numa linha filtra a lista de leads logo abaixo -->
+    <section class="card p-5" id="cidades-sec">
+      <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+        <div>
+          <div class="sec-title">Leads por cidade</div>
+          <div class="sec-sub">Clique numa cidade para filtrar a lista de leads abaixo. Cidades atendidas sem nenhum lead no período aparecem com zero.</div>
+        </div>
+        <input id="cidade-busca" type="search" placeholder="Buscar cidade…" autocomplete="off"
+               class="border border-[color:var(--border)] rounded-lg px-3 py-1.5 text-sm bg-[color:var(--card)] text-[color:var(--text)] w-56">
+      </div>
+      <div id="cidades-resumo" class="text-xs text-[color:var(--dim)] mb-2"></div>
+      <div id="cidade-chip" class="hidden mb-3 text-sm"></div>
+      <div class="overflow-x-auto overflow-y-auto" style="max-height:24rem">
+        <table class="w-full text-sm">
+          <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)] sticky top-0 bg-[color:var(--card)]">
+            <tr>
+              <th class="text-left py-2 pr-4">Cidade</th>
+              <th class="text-left py-2 pr-4">Regional</th>
+              <th class="text-left py-2 pr-4">Atendente</th>
+              <th class="text-right py-2 pr-4">Leads</th>
+              <th class="text-right py-2 pr-4">% do total</th>
+              <th class="text-right py-2 pr-4">WhatsApp</th>
+              <th class="text-right py-2 pr-4">Vendas</th>
+              <th class="text-right py-2">Conversão</th>
+            </tr>
+          </thead>
+          <tbody id="cidades-tbody">
+            <tr><td colspan="8" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- Leads cadastrados (com jornada) -->
     <section class="card p-5">
       <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
@@ -178,7 +249,26 @@
           <div class="sec-title">Leads cadastrados</div>
           <div class="sec-sub">Quem preencheu os dados. Clique numa linha para ver a jornada completa.</div>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 flex-wrap">
+          <!-- Escopo (só administrador e marketing): o filtro vai ao SERVIDOR e recarrega
+               tudo — KPIs, tabela e comparativo seguem a mesma seleção. -->
+          <div id="scope-filters" class="hidden flex items-center gap-3">
+            <label class="text-xs text-[color:var(--dim)] flex items-center gap-2">
+              Regional:
+              <select id="scope-regional" class="border border-[color:var(--border)] rounded-lg px-2 py-1 text-sm bg-[color:var(--card)] text-[color:var(--text)]">
+                <option value="">Todas</option>
+                <option value="curitiba">Curitiba</option>
+                <option value="r1">R1</option>
+                <option value="r2">R2</option>
+                <option value="r3">R3</option>
+                <option value="fora">Fora de área</option>
+              </select>
+            </label>
+            <label class="text-xs text-[color:var(--dim)] flex items-center gap-2">
+              Atendente:
+              <select id="scope-atendente" class="border border-[color:var(--border)] rounded-lg px-2 py-1 text-sm bg-[color:var(--card)] text-[color:var(--text)]"></select>
+            </label>
+          </div>
           <!-- Duas dimensões diferentes no mesmo filtro: Caminho vem do quiz
                (cobertura) e Status é a etapa comercial. Os grupos deixam claro
                qual é qual; o prefixo `status:` no valor evita ambiguidade. -->
@@ -194,6 +284,17 @@
               <optgroup label="Status comercial">
                 <option value="status:parou">Parou de responder</option>
                 <option value="status:refidelizacao">Refidelização</option>
+                <option value="status:ja_cliente">Já é cliente</option>
+              </optgroup>
+              <optgroup label="Motivo de perda">
+                <option value="status:inviabilidade">Inviabilidade técnica</option>
+                <option value="status:fidelidade">Fidelidade concorrente</option>
+                <option value="status:preco">Preço</option>
+                <option value="status:scpc">Restrição SCPC</option>
+                <option value="status:prazo">Prazo de instalação</option>
+                <option value="status:taxa">Taxa de instalação</option>
+                <option value="status:outros">Outros</option>
+                <option value="status:perdido">Perdido</option>
               </optgroup>
             </select>
           </label>
@@ -251,6 +352,30 @@
             <label class="flex items-center gap-1 cursor-pointer">
               <input type="checkbox" class="export-st" value="refidelizacao" checked> <span class="accent-yellow font-semibold">Refidelização</span> <span class="mono text-[color:var(--muted)]" data-count="refidelizacao"></span>
             </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="ja_cliente" checked> Já é cliente <span class="mono text-[color:var(--muted)]" data-count="ja_cliente"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="inviabilidade" checked> Inviabilidade técnica <span class="mono text-[color:var(--muted)]" data-count="inviabilidade"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="fidelidade" checked> Fidelidade concorrente <span class="mono text-[color:var(--muted)]" data-count="fidelidade"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="preco" checked> Preço <span class="mono text-[color:var(--muted)]" data-count="preco"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="scpc" checked> Restrição SCPC <span class="mono text-[color:var(--muted)]" data-count="scpc"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="prazo" checked> Prazo de instalação <span class="mono text-[color:var(--muted)]" data-count="prazo"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="taxa" checked> Taxa de instalação <span class="mono text-[color:var(--muted)]" data-count="taxa"></span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" class="export-st" value="outros" checked> Outros <span class="mono text-[color:var(--muted)]" data-count="outros"></span>
+            </label>
           </span>
         </div>
         <div class="flex items-center gap-3 flex-wrap">
@@ -288,6 +413,7 @@
               <th class="text-left py-2 pr-4">Status</th>
               <th class="text-left py-2 pr-4">Valor</th>
               <th class="text-left py-2 pr-4">Região</th>
+              <th class="text-left py-2 pr-4">Atendente</th>
               <th class="text-center py-2 pr-4">WhatsApp</th>
               <th class="text-left py-2 pr-4">Origem</th>
               <th class="text-left py-2 pr-4">Campanha</th>
@@ -296,7 +422,7 @@
             </tr>
           </thead>
           <tbody id="leads-tbody">
-            <tr><td colspan="12" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+            <tr><td colspan="13" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
           </tbody>
         </table>
       </div>
@@ -321,7 +447,7 @@
     <div id="tab-indicadores" class="tab-panel space-y-6 hidden" role="tabpanel">
 
     <!-- KPIs -->
-    <section>
+    <section id="kpis-completos">
       <!-- Linha 1: volume — o caminho do visitante até o lead -->
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         <div class="card p-5">
@@ -385,11 +511,11 @@
       <div class="flex items-start justify-between gap-4 flex-wrap mb-4">
         <div>
           <div class="sec-title">Funil de jornada</div>
-          <div class="sec-sub">Quantos avançam em cada etapa do quiz e onde estão perdendo gente.</div>
+          <div class="sec-sub">Do primeiro acesso até a venda: quantos avançam em cada etapa e onde estão perdendo gente.</div>
         </div>
         <div class="flex items-center gap-2 flex-wrap" id="funnel-resumo"></div>
       </div>
-      <div id="funnel" class="space-y-3">
+      <div id="funnel" class="funil">
         <div class="text-sm text-[color:var(--muted)]">Carregando…</div>
       </div>
     </section>
@@ -458,6 +584,71 @@
           <div class="text-sm text-[color:var(--muted)]">Carregando…</div>
         </div>
       </div>
+    </section>
+
+    <!-- Comparativo por regional / atendente (administrador e marketing) -->
+    <section class="card p-5" id="comparativo-sec">
+      <div class="mb-3">
+        <div class="sec-title">Comparativo por atendente</div>
+        <div class="text-xs text-[color:var(--muted)]">Visitantes, leads, vendas e receita por regional e atendente no período. Conversão = vendas ÷ leads.</div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)]">
+            <tr>
+              <th class="text-left py-2 pr-4">Regional</th>
+              <th class="text-left py-2 pr-4">Atendente</th>
+              <th class="text-right py-2 pr-4">Visitantes</th>
+              <th class="text-right py-2 pr-4">Leads</th>
+              <th class="text-right py-2 pr-4">Vendas</th>
+              <th class="text-right py-2 pr-4">Conversão</th>
+              <th class="text-right py-2">Receita</th>
+            </tr>
+          </thead>
+          <tbody id="comp-tbody">
+            <tr><td colspan="7" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Cidades por origem do anúncio (Meta Ads x Google Ads). Calculado da lista
+         de leads já carregada, sem consulta extra ao banco. -->
+    <section class="card p-5" id="cidade-origem-sec">
+      <div class="flex items-start justify-between gap-4 flex-wrap mb-4">
+        <div>
+          <div class="sec-title">Cidades por origem do anúncio</div>
+          <div class="sec-sub">Quais cidades mais captam leads em cada plataforma, no período selecionado.</div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap" id="origem-resumo"></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div>
+          <div class="flex items-center gap-2 mb-3"><span class="badge badge-fb">Meta Ads</span><span class="text-xs text-[color:var(--muted)]">Facebook, Instagram e Audience Network</span></div>
+          <div id="origem-meta" class="space-y-2"></div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 mb-3"><span class="badge badge-google">Google Ads</span><span class="text-xs text-[color:var(--muted)]">Pesquisa, Display e YouTube</span></div>
+          <div id="origem-google" class="space-y-2"></div>
+        </div>
+      </div>
+      <details class="mt-5">
+        <summary class="text-sm cursor-pointer text-[color:var(--dim)]">Ver todas as cidades (Meta, Google e demais origens)</summary>
+        <div class="overflow-x-auto mt-3">
+          <table class="w-full text-sm">
+            <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)]">
+              <tr>
+                <th class="text-left py-2 pr-4">Cidade</th>
+                <th class="text-right py-2 pr-4">Meta Ads</th>
+                <th class="text-right py-2 pr-4">Google Ads</th>
+                <th class="text-right py-2 pr-4">Direto / outras</th>
+                <th class="text-right py-2">Total</th>
+              </tr>
+            </thead>
+            <tbody id="origem-tbody" class="mono"></tbody>
+          </table>
+        </div>
+      </details>
     </section>
 
     <!-- Origem dos leads (UTMs) -->
@@ -566,15 +757,61 @@
   const qsa = sel => document.querySelectorAll(sel);
 
   // -------- Auth --------
+  // Entrada SÓ pela tela de login: senha na URL (?key=) é ignorada e apagada do
+  // endereço, para ninguém entrar por link salvo/encaminhado. A senha digitada
+  // vale até fechar a aba ou clicar em "Sair".
   const url = new URL(window.location.href);
-  let key = url.searchParams.get('key') || sessionStorage.getItem('dashKey') || '';
+  if (url.searchParams.has('key')) {
+    url.searchParams.delete('key');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
+  let key = sessionStorage.getItem('dashKey') || '';
   const authGate = qs('#auth-gate');
   const app = qs('#app');
+
+  // Perfil do dono da senha (vem de /api/me): define o que a tela mostra. A
+  // restrição de verdade é do servidor — aqui só se esconde o que não serve.
+  let perfil = null;
+
+  const painelSemIndicadores = () => perfil.role === 'atendente' && perfil.regional !== 'curitiba';
+
+  function aplicarPerfil() {
+    // Atendente: selo colorido com o nome; marketing/administrador: texto simples.
+    if (perfil.role === 'atendente') qs('#perfil-nome').innerHTML = chipAtendente(perfil.atendente);
+    else qs('#perfil-nome').textContent = perfil.nome;
+    if (!perfil.ve_rastreamento) qs('#tabs [data-tab="rastreamento"]').classList.add('hidden');
+    if (!perfil.ve_tudo) qs('#comparativo-sec').classList.add('hidden');
+    // Atendentes das regionais (R1/R2/R3): painel enxuto, sem a aba Indicadores.
+    // Os 10 KPIs completos passam para o topo da aba Leads, no lugar do resumo
+    // de 4 números. (Os KPIs são preenchidos pelos ids, onde quer que estejam.)
+    // O painel de Curitiba continua com as duas abas.
+    if (painelSemIndicadores()) {
+      qs('#tabs [data-tab="indicadores"]').classList.add('hidden');
+      // Esconde (não remove) o resumo: loadFunnel continua atualizando os ids dele.
+      qs('#kpis-resumo').before(qs('#kpis-completos'));
+      qs('#kpis-resumo').classList.add('hidden');
+    }
+    // Escopo (regional/atendente): só para quem vê a operação inteira.
+    if (perfil.ve_tudo) {
+      qs('#scope-filters').classList.remove('hidden');
+      qs('#scope-atendente').innerHTML = '<option value="">Todas</option>' +
+        perfil.atendentes.map(n => `<option value="${n}">${escapeHtml(nomeAtendente(n))}</option>`).join('');
+      ['#scope-regional', '#scope-atendente'].forEach(s =>
+        qs(s).addEventListener('change', () => { leadPage = 1; loadAll(currentRange); }));
+    }
+  }
+
+  // Sair: esquece a senha desta aba e volta para a tela de login.
+  qs('#sair').addEventListener('click', () => {
+    try { sessionStorage.removeItem('dashKey'); sessionStorage.removeItem('dashTab'); } catch (_) {}
+    window.location.replace(url.pathname);
+  });
 
   async function openDashboard() {
     app.classList.remove('hidden');
     authGate.classList.add('hidden');
     sessionStorage.setItem('dashKey', key);
+    aplicarPerfil();
     await loadAll(currentRange);
     // Só depois dos dados: os gráficos já existem, então a aba restaurada
     // consegue redimensioná-los.
@@ -583,21 +820,34 @@
     mostrarTab(salva);
   }
 
+  // Valida a senha em /api/me (não usa o banco) e já traz o perfil. Separa senha
+  // errada (401) de falha de conexão/servidor: antes, qualquer erro virava
+  // "Senha inválida" — inclusive o banco fora do ar.
   async function probeKey(k) {
     try {
-      const r = await fetch(`/api/funnel-stats?key=${encodeURIComponent(k)}&days=1`);
-      return r.ok;
-    } catch (_) { return false; }
+      const r = await fetch(`/api/me?key=${encodeURIComponent(k)}`);
+      if (r.status === 401) return { ok: false, motivo: 'senha' };
+      if (!r.ok) return { ok: false, motivo: 'rede' };
+      return { ok: true, perfil: await r.json() };
+    } catch (_) { return { ok: false, motivo: 'rede' }; }
   }
 
   (async function gate() {
-    if (key && await probeKey(key)) { return openDashboard(); }
+    if (key) {
+      const p = await probeKey(key);
+      if (p.ok) { perfil = p.perfil; return openDashboard(); }
+    }
     authGate.classList.remove('hidden');
     qs('#auth-submit').addEventListener('click', async () => {
       key = qs('#auth-input').value.trim();
       if (!key) return;
-      if (await probeKey(key)) { openDashboard(); }
-      else { qs('#auth-error').classList.remove('hidden'); }
+      const p = await probeKey(key);
+      if (p.ok) { perfil = p.perfil; openDashboard(); }
+      else {
+        const e = qs('#auth-error');
+        e.textContent = p.motivo === 'rede' ? 'Não consegui conectar agora. Tente de novo em instantes.' : 'Senha inválida';
+        e.classList.remove('hidden');
+      }
     });
     qs('#auth-input').addEventListener('keydown', e => { if (e.key === 'Enter') qs('#auth-submit').click(); });
   })();
@@ -610,7 +860,14 @@
   let utmData = null, utmDim = 'source';
 
   // -------- Helpers --------
-  const fetchJson = path => fetch(`${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`).then(r => r.json());
+  // Seleção de regional/atendente (administrador e marketing). O servidor aplica o filtro
+  // (e já restringe pelo perfil), então vale também para KPIs e comparativo.
+  const escopoQS = () => {
+    const r = qs('#scope-regional').value, a = qs('#scope-atendente').value;
+    return (r ? `&regional=${r}` : '') + (a ? `&atendente=${a}` : '');
+  };
+  const COM_ESCOPO = /^\/api\/(funnel-stats|lead-journeys|lead-utms)/;
+  const fetchJson = path => fetch(`${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}${COM_ESCOPO.test(path) ? escopoQS() : ''}`).then(r => r.json());
   // Query string do período — os endpoints aceitam `days` OU `from`+`to`.
   const rangeQS = r => (r.from && r.to)
     ? `from=${r.from}&to=${r.to}`
@@ -623,6 +880,18 @@
   const USO_PT  = { jogos: 'Jogos', trabalho: 'Trabalho', streaming: 'Streaming', geral: 'Uso geral' };
   const TIPO_PT = { residencial: 'Residencial', empresarial: 'Empresarial' };
   const VIAB_PT = { hot: 'Viável (HOT)', warm: 'Quase (WARM)', cold: 'Sem cobertura', manual: 'Manual' };
+  const REG_PT = { curitiba: 'Curitiba', r1: 'R1', r2: 'R2', r3: 'R3', fora: 'Fora de área' };
+  // Nome da atendente (vem de /api/me, que lê config/regionais.js).
+  const nomeAtendente = n => (perfil && perfil.nomes_atendentes && perfil.nomes_atendentes[n]) || ('Atendente ' + n);
+  // Selo colorido com o nome (cores em .at-1 … .at-5).
+  const chipAtendente = n => `<span class="chip-at at-${Number(n)}">${escapeHtml(nomeAtendente(n))}</span>`;
+  // Célula "Atendente" da lista: regional em texto + selo da atendente.
+  // Leads antigos (antes das regionais) ficam só com a regional, ou vazios.
+  const atendenteHtml = l => {
+    const reg = REG_PT[l.regional] || '';
+    if (!l.atendente) return escapeHtml(reg);
+    return (reg ? `<span class="text-[color:var(--dim)] mr-1.5">${escapeHtml(reg)}</span>` : '') + chipAtendente(l.atendente);
+  };
 
   // Pipeline comercial editável (funnel_progress.status). A ordem é a do funil.
   const STATUS_OPTS = [
@@ -633,8 +902,18 @@
     ['venda',       'Venda'],
     ['perdido',     'Perdido'],
     ['refidelizacao', 'Refidelização'],
+    ['ja_cliente',  'Já é cliente'],
+    // Motivos de perda: destacados em vermelho na tabela.
+    ['inviabilidade', 'Inviabilidade técnica'],
+    ['fidelidade',  'Fidelidade concorrente'],
+    ['preco',       'Preço'],
+    ['scpc',        'Restrição SCPC'],
+    ['prazo',       'Prazo de instalação'],
+    ['taxa',        'Taxa de instalação'],
+    ['outros',      'Outros'],
   ];
   const STATUS_PT = Object.fromEntries(STATUS_OPTS);
+  const STATUS_PERDA = new Set(['perdido', 'inviabilidade', 'fidelidade', 'preco', 'scpc', 'prazo', 'taxa', 'outros']);
   // Default do status quando o comercial ainda não mexeu (status NULL no banco),
   // derivado do caminho do quiz.
   const statusDefault = viab => (viab === 'hot' ? 'qualificado' : viab === 'warm' ? 'negociacao' : 'novo');
@@ -697,14 +976,24 @@
     // -------- Funil --------
     // Além da contagem, mostra QUANTOS SAÍRAM em cada etapa e destaca o maior
     // gargalo — é o que diz onde agir, e o que faltava na versão anterior.
+    // Uma etapa por decisão do visitante, do acesso até a venda. Cada passagem
+    // responde uma pergunta diferente:
+    //   Visitantes → Começaram o quiz      : a página/anúncio prende a atenção?
+    //   Começaram → Chegaram ao formulário : o quiz cansa?
+    //   Formulário → Viraram lead           : o formulário (CEP + contato) espanta?
+    //   Lead → Com cobertura                : os anúncios trazem gente de onde atendemos?
+    //   Com cobertura → Venda               : o comercial está fechando?
+    // "Informou o CEP" e "Viu o resultado" saíram: na página atual o CEP só é
+    // enviado no clique de envio, junto com o lead, e o resultado vem um segundo
+    // depois — eram o mesmo número repetido. "Com cobertura" = leads viáveis,
+    // que a página encaminha ao WhatsApp da atendente (contact_clicked).
     const stages = [
-      ['Visitantes',          d.visitors],
-      ['Respondeu "uso"',     f.answered_uso],
-      ['Respondeu "tipo"',    f.answered_tipo],
-      ['Informou o CEP',      f.entered_cep],
-      ['Viu o resultado',     f.reached_result],
-      ['Clicou no WhatsApp',  f.contacts],
-      ['Virou lead',          f.leads],
+      ['Visitantes',              d.visitors],
+      ['Começaram o quiz',        f.answered_uso],
+      ['Chegaram ao formulário',  f.answered_tipo],
+      ['Viraram lead',            f.leads],
+      ['Com cobertura (WhatsApp)', f.contacts],
+      ['Venda',                   d.vendas],
     ].map(([label, v]) => [label, Number(v || 0)]);
     const top = Math.max(stages[0][1], 1);
 
@@ -716,24 +1005,39 @@
       if (queda > maiorQueda) { maiorQueda = queda; gargalo = i; }
     });
 
+    // Formato FIXO de funil: a largura afunila por igual de 100% (topo) até
+    // 36% (base), independente dos números. Proporcional aos números, uma queda
+    // grande logo no topo deixava o resto como uma coluna reta e o desenho
+    // deixava de parecer um funil. Quem conta a história são os NÚMEROS (dentro
+    // da faixa e ao lado, com a perda de cada etapa), que são sempre os reais.
+    const W_TOPO = 100, W_BASE = 36;
+    const passo = stages.length > 1 ? (W_TOPO - W_BASE) / stages.length : 0;
+    const larguras = stages.map((_, i) => W_TOPO - passo * i);
+    // Cor: do azul da marca (topo) a um azul mais claro (base).
+    const corEtapa = i => {
+      const t = stages.length > 1 ? i / (stages.length - 1) : 0;
+      const de = [4, 71, 143], ate = [96, 152, 214];
+      return 'rgb(' + de.map((c, k) => Math.round(c + (ate[k] - c) * t)).join(',') + ')';
+    };
+
     qs('#funnel').innerHTML = stages.map(([label, v], i) => {
-      const w = Math.max(1.5, (v / top) * 100);
+      const wTopo = larguras[i];
+      const wBase = i < stages.length - 1 ? larguras[i + 1] : W_BASE;
+      const forma = `polygon(${(100 - wTopo) / 2}% 0, ${(100 + wTopo) / 2}% 0, ${(100 + wBase) / 2}% 100%, ${(100 - wBase) / 2}% 100%)`;
       const prev = i > 0 ? stages[i - 1][1] : v;
       const queda = i > 0 ? Math.max(0, prev - v) : 0;
       const quedaPct = prev > 0 ? (queda / prev) : 0;
       const doTopo = top > 0 ? (v / top) : 0;
       const ehGargalo = i === gargalo && maiorQueda > 0;
       return `
-        <div class="funnel-step${ehGargalo ? ' gargalo' : ''}">
-          <div class="flex items-center justify-between gap-3 text-sm mb-1 flex-wrap">
-            <span class="text-[color:var(--dim)]">${label}${ehGargalo ? ' <span class="chip" style="background:#fee2e2;color:var(--accent-red)">maior gargalo</span>' : ''}</span>
-            <span class="num">
-              <span class="font-semibold">${fmtInt(v)}</span>
-              <span class="text-[color:var(--muted)]"> · ${pct(doTopo)} do topo</span>
-              ${queda > 0 ? `<span class="funnel-drop"> · −${fmtInt(queda)} (${pct(quedaPct)})</span>` : ''}
-            </span>
+        <div class="funil-linha">
+          <div class="funil-rotulo">${label}${ehGargalo ? '<br><span class="chip" style="background:#fee2e2;color:var(--accent-red);margin-top:4px">maior gargalo</span>' : ''}</div>
+          <div class="funil-seg" style="background:${corEtapa(i)};clip-path:${forma}">${fmtInt(v)}</div>
+          <div class="funil-num">
+            <span class="font-semibold">${fmtInt(v)}</span>
+            <span class="text-[color:var(--muted)]"> · ${pct(doTopo)} do total</span>
+            ${queda > 0 ? `<br><span class="funnel-drop">−${fmtInt(queda)} nesta etapa (${pct(quedaPct)})</span>` : ''}
           </div>
-          <div class="funnel-bar" style="width:${w}%"></div>
         </div>`;
     }).join('');
 
@@ -774,6 +1078,155 @@
             </div>
           </div>`).join('')
       : '<div class="text-sm text-[color:var(--muted)]">Sem dados de bairro ainda.</div>';
+
+    renderComparativo(d.comparativo || []);
+    cidadesData = d.cidades || [];
+    renderCidades();
+    renderCidadesOrigem(); // nomes oficiais das cidades chegaram
+  }
+
+  // -------- Leads por cidade --------
+  // Dados vêm de /api/funnel-stats (`cidades`). Clicar numa cidade filtra a tabela
+  // de leads (cidade_chave, mesma chave do servidor) e o CSV junto.
+  let cidadesData = [];
+  let cidadeFiltro = null; // { chave, nome } | null
+  const normTxt = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+  function renderCidades() {
+    const tbody = qs('#cidades-tbody');
+    const busca = normTxt(qs('#cidade-busca').value);
+    const total = cidadesData.reduce((s, c) => s + Number(c.leads || 0), 0);
+    const atendidas = cidadesData.filter(c => c.atendida);
+    const comLead = atendidas.filter(c => Number(c.leads) > 0).length;
+    qs('#cidades-resumo').textContent = atendidas.length
+      ? `${fmtInt(atendidas.length)} cidades atendidas · ${fmtInt(comLead)} com lead · ${fmtInt(atendidas.length - comLead)} sem lead no período`
+      : '';
+    const rows = cidadesData.filter(c => !busca || normTxt(c.cidade).includes(busca));
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-[color:var(--muted)]">Nenhuma cidade encontrada.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(c => {
+      const leads = Number(c.leads || 0);
+      const sel = cidadeFiltro && cidadeFiltro.chave === c.chave;
+      const apagado = leads === 0 ? ' text-[color:var(--muted)]' : '';
+      const nome = c.cidade || 'CEP sem cidade identificada';
+      return `
+      <tr class="cidade-row row-hover border-b border-[color:var(--border)] cursor-pointer${sel ? ' font-semibold bg-[color:var(--bg)]' : ''}"
+          data-chave="${escapeHtml(c.chave)}" data-nome="${escapeHtml(nome)}">
+        <td class="py-2 pr-4${apagado}">${escapeHtml(nome)}${c.uf ? `<span class="text-[color:var(--muted)]"> / ${escapeHtml(c.uf)}</span>` : ''}${c.atendida || !c.cidade ? '' : ' <span class="text-xs text-[color:var(--muted)]">(fora da área)</span>'}</td>
+        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(REG_PT[c.regional] || '—')}</td>
+        <td class="py-2 pr-4 text-[color:var(--dim)] whitespace-nowrap">${c.atendente ? chipAtendente(c.atendente) : '—'}</td>
+        <td class="py-2 pr-4 text-right mono font-semibold${apagado}">${fmtInt(leads)}</td>
+        <td class="py-2 pr-4 text-right mono${apagado}">${pct(total > 0 ? leads / total : 0)}</td>
+        <td class="py-2 pr-4 text-right mono${apagado}">${fmtInt(c.contatos)}</td>
+        <td class="py-2 pr-4 text-right mono${apagado}">${fmtInt(c.vendas)}</td>
+        <td class="py-2 text-right mono${apagado}">${pct(leads > 0 ? Number(c.vendas || 0) / leads : 0)}</td>
+      </tr>`;
+    }).join('');
+    qsa('#cidades-tbody .cidade-row').forEach(tr => {
+      tr.addEventListener('click', () => {
+        const chave = tr.getAttribute('data-chave');
+        cidadeFiltro = (cidadeFiltro && cidadeFiltro.chave === chave) ? null : { chave, nome: tr.getAttribute('data-nome') };
+        aplicarFiltroCidade();
+      });
+    });
+  }
+
+  function aplicarFiltroCidade() {
+    const chip = qs('#cidade-chip');
+    if (cidadeFiltro) {
+      chip.classList.remove('hidden');
+      chip.innerHTML = `Lista de leads filtrada por <strong>${escapeHtml(cidadeFiltro.nome)}</strong> <button type="button" id="cidade-limpar" class="ml-2 underline text-xs">limpar filtro</button>`;
+      qs('#cidade-limpar').addEventListener('click', () => { cidadeFiltro = null; aplicarFiltroCidade(); });
+    } else {
+      chip.classList.add('hidden');
+    }
+    leadPage = 1;
+    renderCidades();
+    renderLeads();
+  }
+  qs('#cidade-busca').addEventListener('input', renderCidades);
+
+  // -------- Cidades por origem do anúncio (Meta Ads x Google Ads) --------
+  // Agrupa os leads do período (leadRows, a mesma lista da aba Leads) por cidade
+  // e por origem (originGroup). Nenhuma consulta extra ao banco.
+  function renderCidadesOrigem() {
+    // Nome oficial da cidade quando ela é atendida (cidadesData vem de funnel-stats).
+    const nomes = new Map(cidadesData.filter(c => c.cidade).map(c => [c.chave, c.cidade + (c.uf ? '/' + c.uf : '')]));
+    const porCidade = new Map();
+    const totais = { meta: 0, google: 0, outras: 0 };
+    leadRows.forEach(l => {
+      const g = originGroup(l);
+      const grupo = (g === 'meta' || g === 'google') ? g : 'outras';
+      totais[grupo]++;
+      const k = l.cidade_chave || '|';
+      const nome = nomes.get(k) || (l.cidade ? l.cidade + (l.uf ? '/' + l.uf : '') : 'CEP sem cidade identificada');
+      const o = porCidade.get(k) || { nome, meta: 0, google: 0, outras: 0 };
+      o[grupo]++;
+      porCidade.set(k, o);
+    });
+    const total = leadRows.length;
+    const parte = n => (total > 0 ? pct(n / total) : '0%');
+    qs('#origem-resumo').innerHTML = total ? [
+      `<span class="chip" style="background:#dbeafe;color:#1e40af">Meta Ads: <strong class="num">${fmtInt(totais.meta)}</strong> (${parte(totais.meta)})</span>`,
+      `<span class="chip" style="background:#fef3c7;color:#92400e">Google Ads: <strong class="num">${fmtInt(totais.google)}</strong> (${parte(totais.google)})</span>`,
+      `<span class="chip" style="background:#f4f4f5;color:#52525b">Direto / outras: <strong class="num">${fmtInt(totais.outras)}</strong></span>`,
+    ].join('') : '';
+
+    // Top 10 cidades de uma origem, com barra proporcional à cidade que mais captou.
+    const ranking = (grupo, el, cor) => {
+      const rows = [...porCidade.values()]
+        .filter(c => c[grupo] > 0)
+        .sort((a, b) => b[grupo] - a[grupo] || a.nome.localeCompare(b.nome, 'pt-BR'))
+        .slice(0, 10);
+      const max = rows.length ? rows[0][grupo] : 1;
+      qs(el).innerHTML = rows.length ? rows.map((c, i) => `
+        <div>
+          <div class="flex items-center justify-between text-sm mb-1 gap-3">
+            <span class="truncate"><span class="text-[color:var(--muted)] mono">${i + 1}.</span> ${escapeHtml(c.nome)}</span>
+            <span class="mono font-semibold whitespace-nowrap">${fmtInt(c[grupo])} <span class="text-[color:var(--muted)] font-normal">· ${pct(totais[grupo] ? c[grupo] / totais[grupo] : 0)}</span></span>
+          </div>
+          <div class="w-full bg-[color:var(--bg)] rounded-full h-2 border border-[color:var(--border)] overflow-hidden">
+            <div class="h-2" style="width:${Math.max(4, (c[grupo] / max) * 100)}%;background:${cor}"></div>
+          </div>
+        </div>`).join('')
+        : '<div class="text-sm text-[color:var(--muted)]">Nenhum lead desta origem no período.</div>';
+    };
+    ranking('meta', '#origem-meta', '#2563eb');
+    ranking('google', '#origem-google', '#d97706');
+
+    const todas = [...porCidade.values()]
+      .map(c => ({ ...c, total: c.meta + c.google + c.outras }))
+      .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
+    qs('#origem-tbody').innerHTML = todas.length ? todas.map(c => `
+      <tr class="border-b border-[color:var(--border)]">
+        <td class="py-2 pr-4 font-sans">${escapeHtml(c.nome)}</td>
+        <td class="py-2 pr-4 text-right">${fmtInt(c.meta)}</td>
+        <td class="py-2 pr-4 text-right">${fmtInt(c.google)}</td>
+        <td class="py-2 pr-4 text-right">${fmtInt(c.outras)}</td>
+        <td class="py-2 text-right font-semibold">${fmtInt(c.total)}</td>
+      </tr>`).join('')
+      : '<tr><td colspan="5" class="py-6 text-center text-[color:var(--muted)]">Sem leads no período.</td></tr>';
+  }
+
+  // Comparativo por regional/atendente (vem de /api/funnel-stats, sem consulta extra).
+  function renderComparativo(rows) {
+    const tbody = qs('#comp-tbody');
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-[color:var(--muted)]">Sem dados no período.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(r => `
+      <tr class="border-b border-[color:var(--border)]">
+        <td class="py-2 pr-4">${escapeHtml(REG_PT[r.regional] || 'Sem regional')}</td>
+        <td class="py-2 pr-4">${r.atendente ? chipAtendente(r.atendente) : '—'}</td>
+        <td class="py-2 pr-4 text-right mono">${fmtInt(r.visitantes)}</td>
+        <td class="py-2 pr-4 text-right mono">${fmtInt(r.leads)}</td>
+        <td class="py-2 pr-4 text-right mono">${fmtInt(r.vendas)}</td>
+        <td class="py-2 pr-4 text-right mono">${pct(r.leads > 0 ? r.vendas / r.leads : 0)}</td>
+        <td class="py-2 text-right mono">${fmtBRL(r.receita)}</td>
+      </tr>`).join('');
   }
 
   function renderDoughnut(canvasId, existing, rows, labelMap) {
@@ -889,7 +1342,14 @@
   };
   function originGroup(l) {
     const src = (l.utm_source || '').trim().toLowerCase();
-    if (!src) return 'direto';
+    if (!src) {
+      // Sem UTM: o clique pago ainda deixa o identificador automático na URL de
+      // chegada (gclid do Google Ads com auto-tagging, fbclid do Meta).
+      const url = String(l.landing_url || '');
+      if (/[?&](gclid|gbraid|wbraid)=/.test(url)) return 'google';
+      if (/[?&]fbclid=/.test(url)) return 'meta';
+      return 'direto';
+    }
     if (src === 'fb' || src === 'facebook' || src === 'ig' || src === 'instagram' ||
         src === 'an' || src === 'msg' || src === 'messenger') return 'meta';
     if (src === 'google') return 'google';
@@ -936,16 +1396,18 @@
 
   // Busca TODOS os leads do período, página a página. Antes vinha no máximo 500
   // numa chamada só, e o que passasse disso sumia da tabela e do CSV.
+  // Paginação por marcador (`proximo`, ver api/lead-journeys.js): cada página lê
+  // só as suas linhas no banco.
   async function fetchAllLeads(periodoQS) {
     const porSessao = new Map();
-    for (let offset = 0; ; offset += PAGE_SIZE) {
-      const data = await fetchJson(`/api/lead-journeys?${periodoQS}&limit=${PAGE_SIZE}&offset=${offset}`);
+    let cursor = null;
+    for (let pagina = 0; pagina < 200; pagina++) {
+      const data = await fetchJson(`/api/lead-journeys?${periodoQS}&limit=${PAGE_SIZE}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
       if (data.error) throw new Error(data.error);
-      const page = data.leads || [];
-      // Dedup por sessão: um lead novo entrando no meio da paginação empurra as
-      // páginas e repetiria uma linha.
-      page.forEach(l => porSessao.set(l.session_id, l));
-      if (page.length < PAGE_SIZE) break;
+      // Dedup por sessão (garantia extra caso a mesma linha venha duas vezes).
+      (data.leads || []).forEach(l => porSessao.set(l.session_id, l));
+      if (!data.proximo) break;
+      cursor = data.proximo;
     }
     // O servidor pagina por created_at (estável); a tela mostra por última atividade.
     return [...porSessao.values()].sort((a, b) => Number(b.updated_at) - Number(a.updated_at));
@@ -955,6 +1417,7 @@
     try { leadRows = await fetchAllLeads(rangeQS(range)); } catch (_) { leadRows = []; }
     leadPage = 1;
     renderLeads();
+    renderCidadesOrigem();
     // Se a exportação está aberta espelhando o painel, acompanha a troca de período.
     if (exportAberto() && exportSync) espelharPeriodoDoPainel();
   }
@@ -962,6 +1425,7 @@
   // O filtro da tabela aceita duas dimensões: caminho do quiz (hot/warm/cold) ou
   // status comercial, prefixado com `status:`.
   function passaFiltroDaTabela(l) {
+    if (cidadeFiltro && l.cidade_chave !== cidadeFiltro.chave) return false;
     if (leadPathFilter === 'all') return true;
     if (leadPathFilter.startsWith('status:')) return statusAtual(l) === leadPathFilter.slice(7);
     return l.viability === leadPathFilter;
@@ -974,7 +1438,7 @@
     const rows = filteredLeads();
 
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="12" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead nesta janela.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="13" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead nesta janela.</td></tr>';
       pager.classList.add('hidden');
       return;
     }
@@ -992,6 +1456,8 @@
       const destaque = cur === 'venda' ? ' accent-green font-semibold'
         : cur === 'parou' ? ' status-parou'
         : cur === 'refidelizacao' ? ' status-refidelizacao'
+        : cur === 'ja_cliente' ? ' status-cliente'
+        : STATUS_PERDA.has(cur) ? ' status-perda'
         : '';
       return `<select class="lead-status border border-[color:var(--border)] rounded-lg px-2 py-1 text-xs bg-[color:var(--card)] text-[color:var(--text)]${destaque}"
                 data-session="${escapeHtml(l.session_id || '')}">${opts}</select>`;
@@ -1011,15 +1477,16 @@
         <td class="py-2 pr-4">${statusSelect(l)}</td>
         <td class="py-2 pr-4">${valueInput(l)}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(regiao(l))}</td>
+        <td class="py-2 pr-4 whitespace-nowrap">${atendenteHtml(l)}</td>
         <td class="py-2 pr-4 text-center">${l.contact_clicked ? `<span class="accent-green inline-flex">${icon('check', 'icon w-4 h-4')}</span>` : '<span class="text-[color:var(--muted)]">—</span>'}</td>
         <td class="py-2 pr-4 whitespace-nowrap">${originBadge(l)}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_campaign || '—')}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_content || '—')}</td>
         <td class="py-2 text-right">
-          <button class="lead-del text-[color:var(--muted)] hover:text-red-500 transition-colors px-1.5"
+          ${perfil.pode_apagar ? `<button class="lead-del text-[color:var(--muted)] hover:text-red-500 transition-colors px-1.5"
                   data-session="${escapeHtml(l.session_id || '')}"
                   data-nome="${escapeHtml(l.nome || l.email || 'este lead')}"
-                  title="Excluir lead">${icon('trash', 'icon w-4 h-4')}</button>
+                  title="Excluir lead">${icon('trash', 'icon w-4 h-4')}</button>` : ''}
         </td>
       </tr>
     `).join('');
@@ -1085,6 +1552,8 @@
     ['Bairro',        l => l.bairro],
     ['Cidade',        l => l.cidade],
     ['UF',            l => l.uf],
+    ['Regional',      l => REG_PT[l.regional] || ''],
+    ['Atendente',     l => (l.atendente ? nomeAtendente(l.atendente) : '')],
     ['Distância (m)', l => (l.distance_m != null ? l.distance_m : '')],
     ['WhatsApp',      l => (l.contact_clicked ? 'Sim' : 'Não')],
     ['Origem',        l => originInfo(l).label],
@@ -1283,6 +1752,16 @@
   }
 
   // Salva status e/ou valor de um lead via /api/update-lead e atualiza o painel.
+  // Depois de editar status/valor, os indicadores (vendas, receita, comparativo)
+  // são recarregados UMA vez, 4 s após a última edição. Antes cada clique de
+  // status relia os indicadores inteiros no banco; quem atualiza 10 leads em
+  // sequência agora gera 1 leitura em vez de 10. A tabela já muda na hora.
+  let indicadoresTimer = null;
+  function recarregarIndicadoresDepois() {
+    clearTimeout(indicadoresTimer);
+    indicadoresTimer = setTimeout(() => loadFunnel(currentRange), 4000);
+  }
+
   async function saveLead(sessionId, patch) {
     if (!sessionId) { alert('Lead sem sessão — não dá pra salvar.'); return; }
     try {
@@ -1296,7 +1775,7 @@
       // Reflete localmente (todas as linhas da mesma sessão) e atualiza KPIs.
       leadRows.forEach(l => { if (l.session_id === sessionId) Object.assign(l, patch); });
       renderLeads();
-      loadFunnel(currentRange);
+      recarregarIndicadoresDepois();
     } catch (err) {
       alert('Erro ao salvar: ' + err.message);
       renderLeads(); // volta ao valor anterior
@@ -1380,7 +1859,7 @@
 
   // -------- Saúde do rastreamento --------
   async function loadHealth() {
-    const data = await fetchJson(`/api/events?limit=1`);
+    const data = await fetchJson(`/api/events?${rangeQS(currentRange)}`);
     const rec = data.recovery || {};
     qs('#health-real').textContent    = fmtInt(rec.real_events);
     qs('#health-itp').textContent     = fmtInt(rec.itp_recovered);
@@ -1407,7 +1886,8 @@
       loadFunnel(range),
       loadLeadUtms(range),
       loadLeadJourneys(range),
-      loadHealth(),
+      // Rastreamento (saúde do pixel) é só de administrador e marketing.
+      perfil.ve_rastreamento ? loadHealth() : null,
     ]);
   }
 
@@ -1420,6 +1900,8 @@
 
   function mostrarTab(nome) {
     if (!TABS.includes(nome)) nome = 'leads';
+    if (nome === 'rastreamento' && !perfil.ve_rastreamento) nome = 'leads';
+    if (nome === 'indicadores' && painelSemIndicadores()) nome = 'leads';
     TABS.forEach(t => {
       qs('#tab-' + t).classList.toggle('hidden', t !== nome);
     });

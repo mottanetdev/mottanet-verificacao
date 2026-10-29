@@ -8,6 +8,11 @@
 // Body is a partial "patch": { step, uso, tipo, cep, bairro, cidade, uf,
 // viability, distance_m, contact_clicked, lead_submitted }. Missing fields are
 // left untouched (COALESCE); flags only ever flip 0 -> 1 (MAX).
+//
+// regional/atendente/wa_numero NÃO vêm do navegador: o servidor os calcula a
+// partir de cidade+uf (config/regionais.js) sempre que o patch traz a cidade.
+
+import { resolver } from '../config/regionais.js';
 
 const STEPS = new Set(['start', 'uso', 'tipo', 'cep', 'result', 'contact', 'lead']);
 const USOS = new Set(['jogos', 'trabalho', 'streaming', 'geral']);
@@ -52,14 +57,19 @@ export async function onRequestPost(context) {
     const reachedResult = viability ? 1 : 0;
     const contactClicked = body.contact_clicked ? 1 : 0;
     const leadSubmitted = body.lead_submitted ? 1 : 0;
+    const reg = resolver(cidade, uf);
+    const regional = reg ? reg.regional : null;
+    const atendente = reg ? reg.atendente : null;
+    const waNumero = reg ? reg.wa : null;
     const now = Math.floor(Date.now() / 1000);
 
     await env.DB.prepare(`
       INSERT INTO funnel_progress (
         session_id, step, uso, tipo, cep, bairro, cidade, uf,
         viability, distance_m, reached_result, contact_clicked, lead_submitted,
-        nome, email, telefone, is_bot, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        nome, email, telefone, regional, atendente, wa_numero,
+        is_bot, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(session_id) DO UPDATE SET
         step            = excluded.step,
         uso             = COALESCE(excluded.uso, funnel_progress.uso),
@@ -76,12 +86,17 @@ export async function onRequestPost(context) {
         nome            = COALESCE(excluded.nome, funnel_progress.nome),
         email           = COALESCE(excluded.email, funnel_progress.email),
         telefone        = COALESCE(excluded.telefone, funnel_progress.telefone),
+        -- Trocou de CEP/cidade: regional e atendente acompanham (inclusive
+        -- voltando a NULL em 'fora de área'). Sem cidade no patch, mantém.
+        regional        = COALESCE(excluded.regional, funnel_progress.regional),
+        atendente       = CASE WHEN excluded.regional IS NOT NULL THEN excluded.atendente ELSE funnel_progress.atendente END,
+        wa_numero       = CASE WHEN excluded.regional IS NOT NULL THEN excluded.wa_numero ELSE funnel_progress.wa_numero END,
         is_bot          = excluded.is_bot,
         updated_at      = excluded.updated_at
     `).bind(
       sessionId, step, uso, tipo, cep, bairro, cidade, uf,
       viability, distance, reachedResult, contactClicked, leadSubmitted,
-      nome, email, telefone, isBot, now, now
+      nome, email, telefone, regional, atendente, waNumero, isBot, now, now
     ).run();
 
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });

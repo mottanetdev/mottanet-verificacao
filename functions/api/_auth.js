@@ -1,0 +1,128 @@
+// Autenticação do painel por PERFIL (substitui a checagem `key !== env.DASH_KEY`
+// que era copiada em cada endpoint de functions/api/).
+//
+// Perfis:
+//   admin      — a DASH_KEY de sempre, só do administrador (Vitor). Vê e faz
+//                tudo, inclusive apagar lead.
+//   marketing  — vê a operação inteira (todas as regionais e atendentes,
+//                comparativo, Rastreamento) e edita status/valor; NÃO apaga.
+//   atendente  — vê só os leads atribuídos a ela (atendente 1..5); não apaga.
+//
+// Senhas de marketing e atendentes vêm do secret DASH_KEYS (JSON), no Cloudflare:
+//   {"<senha>": {"role":"atendente","atendente":2,"nome":"Atendente 2"},
+//    "<senha>": {"role":"marketing","nome":"Marketing"}}
+// O filtro é SEMPRE aplicado no servidor (escopo()); esconder coisas na tela não
+// protege nada. Cada endpoint de leitura soma o `and` + `binds` do escopo à sua
+// consulta, então um atendente nunca recebe lead de outro.
+
+import { timingSafeEqual } from '../webhook/_utils.js';
+import { ATENDENTES } from '../../config/regionais.js';
+
+const REGIONAIS_FILTRO = new Set(['curitiba', 'r1', 'r2', 'r3', 'fora']);
+// Perfis que enxergam a operação inteira.
+const VE_TUDO = new Set(['admin', 'marketing']);
+
+function perfisConfigurados(env) {
+  const perfis = [];
+  if (env.DASH_KEY) perfis.push({ key: env.DASH_KEY, role: 'admin', nome: 'Administrador' });
+  if (env.DASH_KEYS) {
+    try {
+      for (const [key, p] of Object.entries(JSON.parse(env.DASH_KEYS))) {
+        if (!key || !p) continue;
+        if (p.role === 'marketing') {
+          perfis.push({ key, role: 'marketing', nome: p.nome || 'Marketing' });
+        } else if (p.role === 'atendente' && ATENDENTES[p.atendente]) {
+          // Nome vem de config/regionais.js (fonte única), não do secret.
+          perfis.push({ key, role: 'atendente', atendente: Number(p.atendente), nome: ATENDENTES[p.atendente].nome });
+        }
+      }
+    } catch (_) {
+      // DASH_KEYS malformado: ignora e deixa valer só a DASH_KEY (nunca abre mais acesso).
+    }
+  }
+  return perfis;
+}
+
+// Perfil dono da senha, ou null. Percorre todos (sem sair no primeiro acerto)
+// para o tempo de resposta não revelar qual senha chegou perto.
+export function autenticar(env, key) {
+  if (typeof key !== 'string' || !key) return null;
+  let achado = null;
+  for (const p of perfisConfigurados(env)) {
+    if (timingSafeEqual(key, p.key)) achado = p;
+  }
+  return achado;
+}
+
+// Porta de entrada dos endpoints: { perfil } se pode, { erro } (Response) se não.
+// 401 = senha inválida; 403 = senha válida, mas perfil sem permissão.
+//   veTudo  — só admin e marketing (dados da operação inteira, ex.: Rastreamento)
+//   soAdmin — só o administrador (ex.: apagar lead)
+export function exigir(env, key, { veTudo = false, soAdmin = false } = {}) {
+  const perfil = autenticar(env, key);
+  if (!perfil) return { erro: resposta({ error: 'Unauthorized' }, 401) };
+  if ((soAdmin && perfil.role !== 'admin') || (veTudo && !VE_TUDO.has(perfil.role))) {
+    return { erro: resposta({ error: 'Forbidden' }, 403) };
+  }
+  return { perfil };
+}
+
+// Trecho de SQL (começando com " AND ...") + binds que restringem a consulta ao
+// que o perfil pode ver. `url` (opcional) permite refinar com ?regional= e
+// ?atendente= — só ESTREITA (mais um AND), nunca amplia o acesso.
+// `p` é o prefixo da coluna ('fp.' em joins, '' em UPDATE simples).
+export function escopo(perfil, url, p = 'fp.') {
+  const partes = [];
+  const binds = [];
+  if (perfil.role === 'atendente') { partes.push(`${p}atendente = ?`); binds.push(perfil.atendente); }
+  if (url) {
+    const reg = url.searchParams.get('regional');
+    if (reg && REGIONAIS_FILTRO.has(reg)) { partes.push(`${p}regional = ?`); binds.push(reg); }
+    const att = parseInt(url.searchParams.get('atendente') || '', 10);
+    if (att >= 1 && att <= 5) { partes.push(`${p}atendente = ?`); binds.push(att); }
+  }
+  return { and: partes.map(s => ' AND ' + s).join(''), binds };
+}
+
+// Mesma regra do escopo(), só que sobre um item já em memória { regional,
+// atendente } — usado para listar cidades sem lead que o perfil pode ver.
+export function permite(perfil, url, item) {
+  if (perfil.role === 'atendente' && item.atendente !== perfil.atendente) return false;
+  if (url) {
+    const reg = url.searchParams.get('regional');
+    if (reg && REGIONAIS_FILTRO.has(reg) && item.regional !== reg) return false;
+    const att = parseInt(url.searchParams.get('atendente') || '', 10);
+    if (att >= 1 && att <= 5 && item.atendente !== att) return false;
+  }
+  return true;
+}
+
+// O que o painel pode saber sobre quem está logado (sem a senha).
+export function perfilPublico(perfil) {
+  let atendentes = Object.keys(ATENDENTES).map(Number);
+  if (perfil.role === 'atendente') atendentes = [perfil.atendente];
+  return {
+    role: perfil.role,
+    nome: perfil.nome,
+    atendente: perfil.atendente || null,
+    // Regional da atendente (o painel de Curitiba tem layout próprio).
+    regional: perfil.role === 'atendente' ? ATENDENTES[perfil.atendente].regional : null,
+    atendentes,
+    // Nome de cada atendente visível ao perfil, para o painel mostrar "Amanda"
+    // em vez de "Atendente 1" (coluna, filtros, comparativo, CSV).
+    nomes_atendentes: Object.fromEntries(atendentes.map(n => [n, ATENDENTES[n].nome])),
+    ve_tudo: VE_TUDO.has(perfil.role),
+    pode_apagar: perfil.role === 'admin',
+    ve_rastreamento: VE_TUDO.has(perfil.role),
+  };
+}
+
+export function resposta(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}

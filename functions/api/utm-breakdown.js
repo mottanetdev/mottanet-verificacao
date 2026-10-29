@@ -15,14 +15,14 @@ const ALLOWED_DIMENSIONS = new Set([
   'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term',
 ]);
 
+import { exigir } from './_auth.js';
+
 export async function onRequestGet(context) {
   const { request, env } = context;
 
   const url = new URL(request.url);
-  const key = url.searchParams.get('key');
-  if (!env.DASH_KEY || key !== env.DASH_KEY) {
-    return json({ error: 'Unauthorized' }, 401);
-  }
+  const { erro } = exigir(env, url.searchParams.get('key'), { veTudo: true });
+  if (erro) return erro;
 
   const dimension = url.searchParams.get('dimension') || 'utm_source';
   if (!ALLOWED_DIMENSIONS.has(dimension)) {

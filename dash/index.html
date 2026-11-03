@@ -1326,6 +1326,10 @@
     else if (src === 'google')                     { label = 'Google';        cls = 'badge-google'; }
     else if (src === 'an')                         { label = 'Audience Net';  cls = 'badge-fb'; }
     else if (src === 'msg' || src === 'messenger') { label = 'Messenger';     cls = 'badge-fb'; }
+    else if (src === 'meta_organico')              { label = 'Instagram/Facebook'; cls = 'badge-ig'; }
+    // Sem UTM: mesma regra de originGroup() (gclid/fbclid na URL de chegada = clique pago).
+    else if (!src && originGroup(l) === 'google')  { label = 'Google';        cls = 'badge-google'; }
+    else if (!src && originGroup(l) === 'meta')    { label = 'Facebook/Instagram'; cls = 'badge-fb'; }
     else if (!src)                                 { label = 'Direto';        cls = 'badge-direto'; }
     else                                           { label = l.utm_source;    cls = 'badge-direto'; }
     return { label, cls };
@@ -1352,7 +1356,7 @@
       return 'direto';
     }
     if (src === 'fb' || src === 'facebook' || src === 'ig' || src === 'instagram' ||
-        src === 'an' || src === 'msg' || src === 'messenger') return 'meta';
+        src === 'an' || src === 'msg' || src === 'messenger' || src === 'meta_organico') return 'meta';
     if (src === 'google') return 'google';
     return 'outras';
   }
@@ -1360,10 +1364,39 @@
   function originBadge(l) {
     const { label, cls } = originInfo(l);
     const medium = (l.utm_medium || '').toLowerCase();
-    const tag = medium === 'paid'
+    // Meios de mídia paga: Meta usa "paid"; Google Ads, "cpc"; Performance Max, "pmax".
+    const MEIOS_PAGOS = ['paid', 'cpc', 'ppc', 'pmax', 'cpm', 'paid_social', 'paidsocial'];
+    const semUtmPago = !medium && !(l.utm_source || '').trim() && originGroup(l) !== 'direto';
+    const tag = (MEIOS_PAGOS.includes(medium) || semUtmPago)
       ? ' <span class="text-[10px] text-[color:var(--muted)]">pago</span>'
       : (medium ? ' <span class="text-[10px] text-[color:var(--muted)]">orgânico</span>' : '');
     return `<span class="badge ${cls}">${escapeHtml(label)}</span>${tag}`;
+  }
+
+  // Visita vinda do post do anúncio aberto de forma ORGÂNICA (compartilhamento,
+  // perfil, notificação): o Meta não troca os parâmetros dinâmicos e eles chegam
+  // crus ("{{campaign.name}}"). Não é clique pago (vem sem fbclid). Só a exibição
+  // muda; o banco continua com o valor original.
+  const MACRO_META = /\{\{[^}]*\}\}/;
+  const TXT_ORGANICO = 'Orgânico do anúncio (sem campanha)';
+  function limparMacrosMeta(l) {
+    if (![l.utm_source, l.utm_medium, l.utm_campaign, l.utm_content, l.utm_term].some(v => MACRO_META.test(v || ''))) return l;
+    const limpa = v => (MACRO_META.test(v || '') ? null : v);
+    return {
+      ...l,
+      utm_source: MACRO_META.test(l.utm_source || '') ? 'meta_organico' : l.utm_source,
+      utm_medium: 'organico',
+      utm_campaign: MACRO_META.test(l.utm_campaign || '') ? TXT_ORGANICO : l.utm_campaign,
+      utm_content: limpa(l.utm_content),
+      utm_term: limpa(l.utm_term),
+    };
+  }
+  // Mesmo tratamento para as linhas agregadas da aba de UTMs.
+  function rotuloUtm(dim, valor) {
+    if (!MACRO_META.test(valor || '')) return valor;
+    if (dim === 'source') return 'Instagram/Facebook (orgânico)';
+    if (dim === 'campaign') return TXT_ORGANICO;
+    return '— (não informado pelo Meta)';
   }
 
   // -------- Origem dos leads (UTMs) --------
@@ -1381,7 +1414,7 @@
     }
     tbody.innerHTML = rows.map(r => `
       <tr class="border-b border-[color:var(--border)]">
-        <td class="py-2 pr-4 font-sans">${escapeHtml(r.value)}</td>
+        <td class="py-2 pr-4 font-sans">${escapeHtml(rotuloUtm(utmDim, r.value))}</td>
         <td class="py-2 pr-4 text-right font-semibold">${fmtInt(r.leads)}</td>
         <td class="py-2 text-right accent-green">${fmtInt(r.qualificados)}</td>
       </tr>
@@ -1406,7 +1439,7 @@
       const data = await fetchJson(`/api/lead-journeys?${periodoQS}&limit=${PAGE_SIZE}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
       if (data.error) throw new Error(data.error);
       // Dedup por sessão (garantia extra caso a mesma linha venha duas vezes).
-      (data.leads || []).forEach(l => porSessao.set(l.session_id, l));
+      (data.leads || []).forEach(l => porSessao.set(l.session_id, limparMacrosMeta(l)));
       if (!data.proximo) break;
       cursor = data.proximo;
     }

@@ -1209,6 +1209,12 @@
           placeholder="00000-000" oninput="onCEP(this)" onkeyup="onCEP(this)">
         <div class="cst" id="cst">Digite seu CEP para começar</div>
         <div class="aconf" id="aconf"><span id="abairro"></span></div>
+        <!-- Só aparece quando o CEP não é encontrado (ver mostrarCidadeSel()). -->
+        <div id="cidade-row" style="display:none;margin-bottom:8px">
+          <select class="field" id="cidade-sel" aria-label="Sua cidade" onchange="onCidadeSel(this)">
+            <option value="">Carregando cidades…</option>
+          </select>
+        </div>
         <div id="num-row" style="display:none;margin-bottom:4px">
           <div class="fixhint" role="note"><svg class="i" viewBox="0 0 24 24">
               <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
@@ -3891,119 +3897,126 @@
     var buscaCEPId = 0;
     var ultimoCEPBuscado = null;
 
+    // Busca o CEP nas 3 fontes AO MESMO TEMPO (antes era uma depois da outra, até
+    // 15 s no pior caso; um serviço lento no celular do cliente fazia o lead sair
+    // sem cidade e sem atendente). Vale a primeira resposta com cidade. Em
+    // Curitiba, onde a distância até a rede decide o resultado, espera a fonte que
+    // traz coordenada (BrasilAPI/AwesomeAPI) antes de cair no centróide do bairro.
     function buscarCEP(cep) {
       if (cep === ultimoCEPBuscado) return; // oninput e onkeyup disparam juntos
       ultimoCEPBuscado = cep;
       var id = ++buscaCEPId;
       setCst('Buscando seu endereço…', '');
       document.getElementById('aconf').style.display = 'none';
+      esconderCidadeSel();
       document.getElementById('btn3').disabled = true;
       // Um CEP novo nunca herda dados do anterior.
       R.lat = R.lon = null;
       R.cep = R.cidade = R.uf = R.bairro = null;
 
-      // Tenta BrasilAPI primeiro
-      fetchComLimite('https://brasilapi.com.br/api/cep/v2/' + cep, LIMITE_CEP_MS)
-        .then(function (r) { return r.ok ? r.json() : Promise.reject('404'); })
-        .then(function (d) {
-          if (id !== buscaCEPId) return;
-          var lat = d && d.location && d.location.coordinates && d.location.coordinates.latitude;
-          var lon = d && d.location && d.location.coordinates && d.location.coordinates.longitude;
-          var rua = d.street || d.city || '';
-          var bairro = d.neighborhood || d.district || '';
-          var cidade = d.city || '';
-          var uf = d.state || '';
-          R.bairro = bairro; R.cidade = cidade; R.uf = uf;
+      var fontes = [
+        ['https://brasilapi.com.br/api/cep/v2/' + cep, function (d) {
+          var c = d.location && d.location.coordinates;
+          return { cidade: d.city, uf: d.state, bairro: d.neighborhood || d.district, rua: d.street,
+            lat: c && c.latitude, lon: c && c.longitude };
+        }],
+        ['https://viacep.com.br/ws/' + cep + '/json/', function (d) {
+          return d.erro ? {} : { cidade: d.localidade, uf: d.uf, bairro: d.bairro, rua: d.logradouro };
+        }],
+        // Reconhece o CEP GERAL da cidade (ex.: 18460-000 de Itararé), que as outras não têm.
+        ['https://cep.awesomeapi.com.br/json/' + cep, function (d) {
+          return { cidade: d.city, uf: d.state, bairro: d.district, rua: d.address, lat: d.lat, lon: d.lng };
+        }],
+      ];
+      var pendentes = fontes.length, aplicado = false, reserva = null, falhasRede = 0;
 
-          if (lat && lon) {
-            R.lat = parseFloat(lat);
-            R.lon = parseFloat(lon);
-            R.cep = cep;
-            setCst('Endereço encontrado', 'ok');
-            setAddr(rua, bairro + ', ' + cidade + '/' + uf);
-            document.getElementById('btn3').disabled = false;
-          } else if (bairro) {
-            // Tenta centróide local
-            var c = coordsBairro(bairro);
-            if (c) {
-              R.lat = c[0]; R.lon = c[1]; R.cep = cep;
-              setCst('Endereço encontrado', 'ok');
-              setAddr(rua, bairro + ', ' + cidade + '/' + uf);
-              document.getElementById('btn3').disabled = false;
-            } else {
-              R.cep = cep; setCst('Endereço encontrado. Um consultor confirma a cobertura para você.', 'ok'); document.getElementById('btn3').disabled = false;
-              setAddr(rua, bairro + ', ' + cidade + '/' + uf);
-            }
-          } else {
-            fallbackViaCEP(cep, id);
-          }
-        })
-        .catch(function () { if (id === buscaCEPId) fallbackViaCEP(cep, id); });
-    }
-
-    function fallbackViaCEP(cep, id) {
-      fetchComLimite('https://viacep.com.br/ws/' + cep + '/json/', LIMITE_CEP_MS)
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (id !== buscaCEPId) return;
-          if (d.erro) { fallbackAwesome(cep, id); return; }
-          var bairro = d.bairro || '';
-          var rua = d.logradouro || d.localidade || '';
-          var cidade = d.localidade || '';
-          var uf = d.uf || '';
-          R.bairro = bairro; R.cidade = cidade; R.uf = uf;
-          var c = coordsBairro(bairro);
-          if (c) {
-            R.lat = c[0]; R.lon = c[1]; R.cep = cep;
-            setCst('Endereço encontrado', 'ok');
-            setAddr(rua, bairro + ', ' + cidade + '/' + uf);
-            document.getElementById('btn3').disabled = false;
-          } else {
-            R.cep = cep; setCst('Endereço encontrado. Um consultor confirma a cobertura para você.', 'ok'); document.getElementById('btn3').disabled = false;
-            setAddr(rua, bairro + ', ' + cidade + '/' + uf);
-          }
-        })
-        .catch(function () { if (id === buscaCEPId) fallbackAwesome(cep, id); });
-    }
-
-    // Terceira fonte de CEP. Reconhece o CEP GERAL da cidade (ex.: 18460-000 de
-    // Itararé), que o ViaCEP e a BrasilAPI não têm, e é o que quem pesquisa "CEP de
-    // <cidade>" acaba digitando. Só aproveitamos cidade/UF/bairro: coordenada vem
-    // apenas do centróide de bairro de Curitiba (coordsBairro), igual ao ViaCEP; a
-    // coordenada da API é a da cidade e faria o lead parecer "colado na rede".
-    function fallbackAwesome(cep, id) {
-      fetchComLimite('https://cep.awesomeapi.com.br/json/' + cep, LIMITE_CEP_MS)
-        .then(function (r) { return r.status === 404 ? null : r.json(); })
-        .then(function (d) {
-          if (id !== buscaCEPId) return;
-          if (!d || !d.city) {
-            cepNaoEncontrado(cep, 'Não encontramos esse CEP. Confira o número ou envie assim mesmo, que nossa equipe verifica.');
-            return;
-          }
-          var bairro = d.district || '';
-          var rua = d.address || d.city;
-          R.bairro = bairro; R.cidade = d.city; R.uf = d.state || '';
-          R.cep = cep;
-          var c = bairro ? coordsBairro(bairro) : null;
+      function aplicar(x) {
+        aplicado = true;
+        R.cep = cep; R.cidade = x.cidade; R.uf = x.uf || ''; R.bairro = x.bairro || '';
+        var lat = parseFloat(x.lat), lon = parseFloat(x.lon);
+        if (lat && lon) { R.lat = lat; R.lon = lon; }
+        else {
+          var c = R.bairro ? coordsBairro(R.bairro) : null;
           if (c) { R.lat = c[0]; R.lon = c[1]; }
-          setCst('Endereço encontrado', 'ok');
-          setAddr(rua, (bairro ? bairro + ', ' : '') + R.cidade + '/' + R.uf);
-          document.getElementById('btn3').disabled = false;
-        })
-        .catch(function () {
-          if (id === buscaCEPId) cepNaoEncontrado(cep, 'Não foi possível consultar o CEP agora. Você pode enviar assim mesmo, que nossa equipe verifica.');
-        });
+        }
+        setCst(R.lat ? 'Endereço encontrado' : 'Endereço encontrado. Um consultor confirma a cobertura para você.', 'ok');
+        setAddr(x.rua || R.cidade, (R.bairro ? R.bairro + ', ' : '') + R.cidade + '/' + R.uf);
+        document.getElementById('btn3').disabled = false;
+      }
+      function terminou() {
+        pendentes--;
+        if (aplicado || id !== buscaCEPId || pendentes > 0) return;
+        if (reserva) { aplicar(reserva); return; }
+        cepNaoEncontrado(cep, falhasRede === fontes.length
+          ? 'Não foi possível consultar o CEP agora. Selecione sua cidade abaixo.'
+          : 'Não encontramos esse CEP. Confira o número ou selecione sua cidade abaixo.');
+      }
+      fontes.forEach(function (f) {
+        fetchComLimite(f[0], LIMITE_CEP_MS)
+          .then(function (r) { return r.ok ? r.json() : {}; })
+          .then(function (d) {
+            if (aplicado || id !== buscaCEPId) return;
+            var x = f[1](d || {});
+            if (!x.cidade) return;
+            if ((x.lat && x.lon) || nb(x.cidade) !== 'curitiba') aplicar(x);
+            else if (!reserva || (x.bairro && !reserva.bairro)) reserva = x;
+          }, function () { falhasRede++; })
+          .then(terminou, terminou);
+      });
     }
 
-    // Nenhuma fonte achou o CEP (ou todas falharam): não trava a pessoa. Libera o
-    // envio sem cidade; o lead vai para o painel como "cidade não identificada" e a
-    // diretoria distribui (ver classificar(): caminho 'pendente').
+    // Nenhuma fonte achou o CEP (ou todas falharam): pede a cidade. Sem a cidade o
+    // lead ficaria sem atendente e o cliente sem WhatsApp. Se nem a lista de cidades
+    // carregar, libera o envio sem cidade (o servidor ainda tenta o CEP de novo).
     function cepNaoEncontrado(cep, msg) {
       R.cep = cep;
       R.cidade = R.uf = R.bairro = null;
       R.lat = R.lon = null;
       setCst(msg, 'err');
+      mostrarCidadeSel();
       document.getElementById('btn3').disabled = false;
+    }
+
+    // "Selecione sua cidade": cidades atendidas (GET /regional?lista=1) + "minha
+    // cidade não está na lista", que vai para a tela de "ainda não chegamos".
+    var OUTRA_CIDADE = '__outra__';
+    var listaCidades = null;
+    function mostrarCidadeSel() {
+      var box = document.getElementById('cidade-row');
+      var sel = document.getElementById('cidade-sel');
+      box.style.display = 'block';
+      sel.value = '';
+      R.cidadeEscolhida = false;
+      if (listaCidades) return;
+      fetchComLimite('/regional?lista=1', 4000)
+        .then(function (r) { return r.json(); })
+        .then(function (l) {
+          listaCidades = l;
+          sel.innerHTML = '<option value="">Selecione sua cidade</option>' + l.map(function (c, i) {
+            return '<option value="' + i + '">' + c.cidade + ' / ' + c.uf + '</option>';
+          }).join('') + '<option value="' + OUTRA_CIDADE + '">Minha cidade não está na lista</option>';
+        })
+        .catch(function () { box.style.display = 'none'; });
+    }
+    function esconderCidadeSel() {
+      document.getElementById('cidade-row').style.display = 'none';
+      R.cidadeEscolhida = false;
+    }
+    function onCidadeSel(sel) {
+      limparErroContato();
+      var numRow = document.getElementById('num-row');
+      numRow.style.display = 'none';
+      R.lat = R.lon = null; R.bairro = null;
+      if (sel.value === '') { R.cidade = R.uf = null; R.cidadeEscolhida = false; return; }
+      R.cidadeEscolhida = true;
+      if (sel.value === OUTRA_CIDADE) { R.cidade = 'Outra cidade'; R.uf = ''; return; }
+      var c = listaCidades[+sel.value];
+      R.cidade = c.cidade; R.uf = c.uf;
+      // Curitiba: a cobertura depende do endereço, então pede rua e número.
+      if (nb(c.cidade) === 'curitiba') {
+        document.getElementById('rua-in').value = '';
+        numRow.style.display = 'block';
+      }
     }
 
     // Haversine
@@ -4113,7 +4126,7 @@
       var box = document.getElementById('contato-erro');
       box.textContent = '';
       box.classList.remove('on');
-      ['num-in', 'lead-nome', 'lead-tel', 'lead-email'].forEach(function (id) {
+      ['num-in', 'lead-nome', 'lead-tel', 'lead-email', 'cidade-sel'].forEach(function (id) {
         document.getElementById(id).classList.remove('invalido');
       });
     }
@@ -4137,6 +4150,9 @@
       var email = (document.getElementById('lead-email').value || '').trim();
       var num = (document.getElementById('num-in').value || '').trim();
       limparErroContato();
+      if (document.getElementById('cidade-row').style.display === 'block' && !R.cidadeEscolhida) {
+        return erroContato('Selecione sua cidade para sabermos qual consultor vai atender você.', 'cidade-sel');
+      }
       // Em Curitiba a distância até a rede define o resultado: sem número, não dá.
       if (R.cidade && nb(R.cidade) === 'curitiba' && !num) {
         return erroContato('Informe o número do endereço. Em Curitiba ele define o resultado da cobertura.', 'num-in');
@@ -4475,6 +4491,7 @@
       setCst('Digite seu CEP para começar', '');
       document.getElementById('aconf').style.display = 'none';
       document.getElementById('num-row').style.display = 'none';
+      esconderCidadeSel();
       document.getElementById('btn3').disabled = true;
       R.lat = R.lon = R.cep = R.rua = R.bairro = R.cidade = R.uf = R.nome = R.tel = R.email = null;
       R.regional = R.atendente = R.wa = null;

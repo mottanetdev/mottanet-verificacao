@@ -104,6 +104,14 @@ export async function onRequestPost(context) {
       nome, email, telefone, regional, atendente, waNumero, isBot, now, now
     ).run();
 
+    // Lead chegou com CEP mas sem cidade (a busca no celular do cliente falhou ou
+    // demorou): o servidor consulta o CEP de novo, por conta própria, e completa
+    // cidade/regional/atendente. Roda depois da resposta (waitUntil); não atrasa
+    // a página nem sobrescreve uma cidade que já tenha sido gravada.
+    if (leadSubmitted && cep && !cidade && context.waitUntil) {
+      context.waitUntil(completarCidadePeloCep(env, sessionId, cep).catch(() => {}));
+    }
+
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
   } catch (err) {
     return new Response(JSON.stringify({ error: err.message }), {
@@ -122,6 +130,41 @@ export function onRequestOptions() {
       'Access-Control-Allow-Headers': 'Content-Type',
     },
   });
+}
+
+// Consulta os 3 serviços de CEP ao mesmo tempo e fica com a primeira cidade que
+// aparecer. Só grava se o lead ainda estiver sem cidade e sem atendente.
+async function completarCidadePeloCep(env, sessionId, cepBruto) {
+  const cep = String(cepBruto).replace(/\D/g, '');
+  if (cep.length !== 8) return;
+  const linha = await env.DB.prepare(
+    'SELECT cidade, atendente FROM funnel_progress WHERE session_id = ?'
+  ).bind(sessionId).first();
+  if (!linha || (linha.cidade && linha.cidade.trim()) || linha.atendente) return;
+
+  const pedir = (url, ler) => fetch(url, { signal: AbortSignal.timeout(5000) })
+    .then(r => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status))))
+    .then(d => { const x = ler(d || {}); return x.cidade ? x : Promise.reject(new Error('sem cidade')); });
+  let achado;
+  try {
+    achado = await Promise.any([
+      pedir(`https://brasilapi.com.br/api/cep/v2/${cep}`, d => ({ cidade: d.city, uf: d.state, bairro: d.neighborhood })),
+      pedir(`https://viacep.com.br/ws/${cep}/json/`, d => (d.erro ? {} : { cidade: d.localidade, uf: d.uf, bairro: d.bairro })),
+      pedir(`https://cep.awesomeapi.com.br/json/${cep}`, d => ({ cidade: d.city, uf: d.state, bairro: d.district })),
+    ]);
+  } catch (_) {
+    return; // nenhum serviço achou: segue sem cidade, o Marketing distribui
+  }
+  const cidade = cleanStr(achado.cidade, 120);
+  const uf = cleanStr(achado.uf, 4);
+  const reg = resolver(cidade, uf);
+  if (!reg) return;
+  await env.DB.prepare(`
+    UPDATE funnel_progress
+       SET cidade = ?, uf = ?, bairro = COALESCE(bairro, ?),
+           regional = ?, atendente = ?, wa_numero = ?
+     WHERE session_id = ? AND (cidade IS NULL OR trim(cidade) = '') AND atendente IS NULL
+  `).bind(cidade, uf, cleanStr(achado.bairro, 120), reg.regional, reg.atendente, reg.wa, sessionId).run();
 }
 
 function cleanStr(v, max) {

@@ -52,6 +52,19 @@
       var pvEventId = (crypto.randomUUID && crypto.randomUUID()) ||
         (Date.now() + '-' + Math.random().toString(36).slice(2));
       fbq('track', 'PageView', {}, { eventID: pvEventId });
+      // Identificadores do Meta lidos aqui mesmo: no 1º acesso vindo do anúncio
+      // (sobretudo no navegador do Instagram/Facebook) o PageView sai antes de o
+      // servidor ter a sessão gravada, e o fbc chegava vazio na API de Conversões.
+      // fbc: cookie _fbc ou, se ainda não existe, montado do fbclid da URL (bruto,
+      // como o middleware faz). O /tracker só usa estes se não tiver os próprios.
+      var pvCookie = function (n) { var m = document.cookie.match('(?:^|; )' + n + '=([^;]*)'); return m ? m[1] : ''; };
+      var pvClid = (location.search.match(/[?&]fbclid=([^&#]*)/) || [])[1] || '';
+      var pvFbc = pvCookie('_fbc');
+      // Clique novo (fbclid diferente do guardado) vale mais que o cookie antigo.
+      if (pvClid && pvFbc.split('.').slice(3).join('.') !== pvClid) pvFbc = 'fb.1.' + Date.now() + '.' + pvClid;
+      var pvUd = {};
+      if (pvFbc) pvUd.fbc = pvFbc;
+      if (pvCookie('_fbp')) pvUd.fbp = pvCookie('_fbp');
       fetch('/tracker', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -61,7 +74,7 @@
           event_id: pvEventId,
           event_time: Math.floor(Date.now() / 1000),
           event_source_url: window.location.href,
-          user_data: {},
+          user_data: pvUd,
         }),
       }).catch(function () { });
     })();

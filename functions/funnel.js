@@ -11,8 +11,13 @@
 //
 // regional/atendente/wa_numero NÃO vêm do navegador: o servidor os calcula a
 // partir de cidade+uf (config/regionais.js) sempre que o patch traz a cidade.
+//
+// Regionais com rodízio (RODIZIOS em config/regionais.js, hoje a R2): o lead não
+// fica com a dona da cidade; no envio (lead_submitted) ele vai para a atendente da
+// vez (decidirRodizio). A resposta devolve { atendente, wa } para a página abrir o
+// WhatsApp DA MESMA pessoa que foi gravada no painel.
 
-import { resolver } from '../config/regionais.js';
+import { resolver, ATENDENTES, RODIZIOS } from '../config/regionais.js';
 
 const STEPS = new Set(['start', 'uso', 'tipo', 'cep', 'result', 'contact', 'lead']);
 const USOS = new Set(['jogos', 'trabalho', 'streaming', 'geral']);
@@ -59,9 +64,17 @@ export async function onRequestPost(context) {
     const leadSubmitted = body.lead_submitted ? 1 : 0;
     const reg = resolver(cidade, uf);
     const regional = reg ? reg.regional : null;
-    const atendente = reg ? reg.atendente : null;
-    const waNumero = reg ? reg.wa : null;
+    let atendente = reg ? reg.atendente : null;
+    let waNumero = reg ? reg.wa : null;
     const now = Math.floor(Date.now() / 1000);
+    // Número que a página realmente abriu quando não conseguiu receber a atendente
+    // da vez (ver decidirRodizio); só vale para quem é do mesmo grupo.
+    const abriu = cleanInt(body.atendente_abriu);
+
+    if (reg && reg.rodizio) {
+      const d = await decidirRodizio(env, sessionId, reg.rodizio, leadSubmitted, now, abriu);
+      if (d) { atendente = d.atendente; waNumero = d.wa; }
+    }
 
     await env.DB.prepare(`
       INSERT INTO funnel_progress (
@@ -112,7 +125,13 @@ export async function onRequestPost(context) {
       context.waitUntil(completarCidadePeloCep(env, sessionId, cep).catch(() => {}));
     }
 
-    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
+    return new Response(JSON.stringify({
+      ok: true,
+      regional,
+      rodizio: reg && reg.rodizio ? reg.rodizio : null,
+      atendente,
+      wa: waNumero,
+    }), { status: 200, headers: corsHeaders });
   } catch (err) {
     return new Response(JSON.stringify({ error: err.message }), {
       status: 500,
@@ -130,6 +149,49 @@ export function onRequestOptions() {
       'Access-Control-Allow-Headers': 'Content-Type',
     },
   });
+}
+
+// Atendente de um lead de regional com rodízio. Devolve { atendente, wa } ou null
+// (null = usar a atendente padrão da cidade, o que também vale se o rodízio falhar:
+// perder a vez é melhor do que perder o lead).
+//   - já é lead e já tem dona do grupo: MANTÉM (visitante que volta, reenvia ou troca
+//     de CEP dentro da regional não consome outra vez). Se a página avisar que abriu
+//     o WhatsApp de outra atendente do grupo (`abriu`), vale a que o cliente falou.
+//   - ainda não é lead (só respondendo o quiz): ninguém, não ocupa a vez.
+//   - virou lead agora: a próxima da vez.
+async function decidirRodizio(env, sessionId, grupo, leadSubmitted, agora, abriu) {
+  try {
+    const membros = RODIZIOS[grupo];
+    const atual = await env.DB.prepare(
+      'SELECT atendente, lead_submitted FROM funnel_progress WHERE session_id = ?'
+    ).bind(sessionId).first();
+    if (atual && atual.lead_submitted === 1 && membros.includes(atual.atendente)) {
+      const dona = abriu && membros.includes(abriu) ? abriu : atual.atendente;
+      return { atendente: dona, wa: ATENDENTES[dona].wa };
+    }
+    if (!leadSubmitted) return { atendente: null, wa: null };
+    const vez = await proximaDoRodizio(env, grupo, agora);
+    if (!vez) return null; // todas pausadas: cai na atendente padrão da cidade
+    return { atendente: vez, wa: ATENDENTES[vez].wa };
+  } catch (e) {
+    console.error('rodizio:', e.message);
+    return null;
+  }
+}
+
+// Escolha e registro da vez numa instrução só: D1 serializa as escritas, então
+// dois leads simultâneos nunca recebem a mesma atendente. A vez é de quem tem o
+// MENOR seq entre as ativas; depois de escolhida passa a ter o maior.
+async function proximaDoRodizio(env, grupo, agora) {
+  const r = await env.DB.prepare(`
+    UPDATE rodizio_atendentes
+       SET seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM rodizio_atendentes WHERE grupo = ?),
+           ultimo_em = ?
+     WHERE atendente = (SELECT atendente FROM rodizio_atendentes
+                         WHERE grupo = ? AND ativa = 1 ORDER BY seq, atendente LIMIT 1)
+    RETURNING atendente
+  `).bind(grupo, agora, grupo).first();
+  return r ? r.atendente : null;
 }
 
 // Consulta os 3 serviços de CEP ao mesmo tempo e fica com a primeira cidade que
@@ -159,12 +221,18 @@ async function completarCidadePeloCep(env, sessionId, cepBruto) {
   const uf = cleanStr(achado.uf, 4);
   const reg = resolver(cidade, uf);
   if (!reg) return;
+  let atendente = reg.atendente, wa = reg.wa;
+  if (reg.rodizio) {
+    // Cidade de regional com rodízio: entra na fila como qualquer outro lead.
+    const d = await decidirRodizio(env, sessionId, reg.rodizio, 1, Math.floor(Date.now() / 1000), null);
+    if (d) { atendente = d.atendente; wa = d.wa; }
+  }
   await env.DB.prepare(`
     UPDATE funnel_progress
        SET cidade = ?, uf = ?, bairro = COALESCE(bairro, ?),
            regional = ?, atendente = ?, wa_numero = ?
      WHERE session_id = ? AND (cidade IS NULL OR trim(cidade) = '') AND atendente IS NULL
-  `).bind(cidade, uf, cleanStr(achado.bairro, 120), reg.regional, reg.atendente, reg.wa, sessionId).run();
+  `).bind(cidade, uf, cleanStr(achado.bairro, 120), reg.regional, atendente, wa, sessionId).run();
 }
 
 function cleanStr(v, max) {

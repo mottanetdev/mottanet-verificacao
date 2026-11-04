@@ -16,7 +16,7 @@
 // consulta, então um atendente nunca recebe lead de outro.
 
 import { timingSafeEqual } from '../webhook/_utils.js';
-import { ATENDENTES } from '../../config/regionais.js';
+import { ATENDENTES, RODIZIOS } from '../../config/regionais.js';
 
 const REGIONAIS_FILTRO = new Set(['curitiba', 'r1', 'r2', 'r3', 'fora']);
 // Perfis que enxergam a operação inteira.
@@ -87,12 +87,14 @@ export function escopo(perfil, url, p = 'fp.') {
 // Mesma regra do escopo(), só que sobre um item já em memória { regional,
 // atendente } — usado para listar cidades sem lead que o perfil pode ver.
 export function permite(perfil, url, item) {
-  if (perfil.role === 'atendente' && item.atendente !== perfil.atendente) return false;
+  // Cidade de regional com rodízio não tem dona única: pertence a todas do grupo.
+  const donos = item.rodizio && RODIZIOS[item.rodizio] ? RODIZIOS[item.rodizio] : [item.atendente];
+  if (perfil.role === 'atendente' && !donos.includes(perfil.atendente)) return false;
   if (url) {
     const reg = url.searchParams.get('regional');
     if (reg && REGIONAIS_FILTRO.has(reg) && item.regional !== reg) return false;
     const att = parseInt(url.searchParams.get('atendente') || '', 10);
-    if (att >= 1 && att <= 5 && item.atendente !== att) return false;
+    if (att >= 1 && att <= 5 && !donos.includes(att)) return false;
   }
   return true;
 }

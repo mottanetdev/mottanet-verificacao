@@ -210,6 +210,19 @@
         </div>
       </section>
 
+    <!-- Rodízio de leads (R2): quem recebe o próximo lead e pausa de cada atendente.
+         Só Marketing e administrador (aplicarPerfil mostra). -->
+    <section class="card p-5 hidden" id="rodizio-sec">
+      <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+        <div>
+          <div class="sec-title">Rodízio de leads · R2</div>
+          <div class="sec-sub">Cada lead novo da R2 vai para a próxima da fila. Pause quem estiver ausente: os leads seguem para a outra.</div>
+        </div>
+      </div>
+      <div id="rodizio-lista" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      <div id="rodizio-aviso" class="text-xs text-[color:var(--muted)] mt-3"></div>
+    </section>
+
     <!-- Leads por cidade: clicar numa linha filtra a lista de leads logo abaixo -->
     <section class="card p-5" id="cidades-sec">
       <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
@@ -1086,6 +1099,57 @@
     renderCidadesOrigem(); // nomes oficiais das cidades chegaram
   }
 
+  // Coluna Atendente de "Leads por cidade". Cidade com rodízio não tem dona fixa:
+  // a atendente vê só o próprio nome (ela só enxerga os leads dela); Marketing e
+  // administrador veem quem de fato recebeu leads da cidade no período, com a
+  // quantidade, e "Rodízio R2" quando a cidade ainda não teve lead.
+  function atendentesCidadeHtml(c) {
+    if (!c.rodizio) return c.atendente ? chipAtendente(c.atendente) : '—';
+    if (perfil.role === 'atendente') return chipAtendente(perfil.atendente);
+    const quem = Object.entries(c.por_atendente || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    if (!quem.length) return '<span class="text-xs text-[color:var(--muted)]">Rodízio ' + escapeHtml(REG_PT[c.rodizio] || '') + '</span>';
+    return quem.map(([a, n]) => chipAtendente(a) + ' <span class="mono text-xs text-[color:var(--muted)] mr-1">' + fmtInt(n) + '</span>').join(' ');
+  }
+
+  // -------- Rodízio de leads (pausa) --------
+  async function loadRodizio() {
+    if (!perfil || !perfil.ve_tudo) return;
+    let d;
+    try { d = await fetchJson('/api/rodizio'); } catch (_) { return; }
+    const grupo = d && d.grupos && d.grupos.r2;
+    const sec = qs('#rodizio-sec');
+    if (!grupo || !grupo.length) { sec.classList.add('hidden'); return; }
+    sec.classList.remove('hidden');
+    qs('#rodizio-lista').innerHTML = grupo.map(a => `
+      <div class="flex items-center justify-between gap-3 border border-[color:var(--border)] rounded-xl px-4 py-3 ${a.ativa ? '' : 'bg-[color:var(--bg)]'}">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">${chipAtendente(a.atendente)}
+            ${a.proxima ? '<span class="text-[11px] font-semibold accent-green">próxima a receber</span>' : ''}
+            ${a.ativa ? '' : '<span class="text-[11px] font-semibold accent-orange">pausada</span>'}</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">${fmtInt(a.leads_hoje)} lead${a.leads_hoje === 1 ? '' : 's'} hoje</div>
+        </div>
+        <button type="button" class="range-btn rodizio-btn" data-atendente="${a.atendente}" data-ativa="${a.ativa ? '0' : '1'}">
+          ${a.ativa ? 'Pausar' : 'Reativar'}
+        </button>
+      </div>`).join('');
+    const ativas = grupo.filter(a => a.ativa).length;
+    qs('#rodizio-aviso').textContent = ativas === 0
+      ? 'Todas pausadas: os leads vão para a atendente padrão de cada cidade.'
+      : ativas === 1 ? 'Só uma atendente ativa: ela recebe todos os leads da R2.' : '';
+    qsa('.rodizio-btn').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        const r = await fetch('/api/rodizio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key, atendente: Number(b.dataset.atendente), ativa: b.dataset.ativa === '1' }),
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+      } catch (e) { alert('Não foi possível alterar o rodízio agora. Tente de novo.'); }
+      loadRodizio();
+    }));
+  }
+
   // -------- Leads por cidade --------
   // Dados vêm de /api/funnel-stats (`cidades`). Clicar numa cidade filtra a tabela
   // de leads (cidade_chave, mesma chave do servidor) e o CSV junto.
@@ -1117,7 +1181,7 @@
           data-chave="${escapeHtml(c.chave)}" data-nome="${escapeHtml(nome)}">
         <td class="py-2 pr-4${apagado}">${escapeHtml(nome)}${c.uf ? `<span class="text-[color:var(--muted)]"> / ${escapeHtml(c.uf)}</span>` : ''}${c.atendida || !c.cidade ? '' : ' <span class="text-xs text-[color:var(--muted)]">(fora da área)</span>'}</td>
         <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(REG_PT[c.regional] || '—')}</td>
-        <td class="py-2 pr-4 text-[color:var(--dim)] whitespace-nowrap">${c.atendente ? chipAtendente(c.atendente) : '—'}</td>
+        <td class="py-2 pr-4 text-[color:var(--dim)] whitespace-nowrap">${atendentesCidadeHtml(c)}</td>
         <td class="py-2 pr-4 text-right mono font-semibold${apagado}">${fmtInt(leads)}</td>
         <td class="py-2 pr-4 text-right mono${apagado}">${pct(total > 0 ? leads / total : 0)}</td>
         <td class="py-2 pr-4 text-right mono${apagado}">${fmtInt(c.contatos)}</td>
@@ -1924,6 +1988,7 @@
       loadLeadJourneys(range),
       // Rastreamento (saúde do pixel) é só de administrador e marketing.
       perfil.ve_rastreamento ? loadHealth() : null,
+      loadRodizio(),
     ]);
     marcarAtualizado(await lerVersao());
   }
@@ -1972,6 +2037,7 @@
           loadFunnel(currentRange),
           loadLeadUtms(currentRange),
           loadLeadJourneys(currentRange, { manterPagina: true }),
+          loadRodizio(),
         ]);
       }
       marcarAtualizado(v);

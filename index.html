@@ -3704,8 +3704,9 @@
 
     // Regional/atendente/WhatsApp pela cidade do CEP (GET /regional). Se não
     // responder em 4 s, segue sem regional (mesmo comportamento de antes).
-    function resolverRegional(callback) {
+    function resolverRegional(callback, obterAtribuicao) {
       R.regional = R.atendente = R.wa = null;
+      R.rodizio = null; R.semAtribuicao = false;
       if (!R.cidade) { callback(); return; }
       var feito = false;
       var t = setTimeout(fim, 4000);
@@ -3713,8 +3714,20 @@
       fetch('/regional?cidade=' + encodeURIComponent(R.cidade) + '&uf=' + encodeURIComponent(R.uf || ''))
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          if (!feito) { R.regional = d.regional || null; R.atendente = d.atendente || null; R.wa = d.wa || null; }
-          fim();
+          if (feito) return;
+          R.regional = d.regional || null; R.atendente = d.atendente || null; R.wa = d.wa || null;
+          R.rodizio = d.rodizio || null;
+          if (!R.rodizio || !obterAtribuicao) { fim(); return; }
+          // Regional com rodízio: atendente/wa acima são só o padrão da cidade. Quem
+          // recebe o lead é a da vez, que o servidor define ao gravá-lo. Se não vier
+          // (rede ruim), segue com o padrão e avisa o servidor em registrarLead.
+          R.semAtribuicao = true;
+          clearTimeout(t); t = setTimeout(fim, 9000);
+          return obterAtribuicao().then(function (a) {
+            if (feito) return;
+            if (a && a.atendente && a.wa) { R.atendente = a.atendente; R.wa = a.wa; R.semAtribuicao = false; }
+            fim();
+          });
         })
         .catch(fim);
     }
@@ -4167,11 +4180,17 @@
       // Grava o contato JÁ, antes da verificação: se um serviço externo travar ou a
       // pessoa fechar a página no meio, o lead não se perde. O resultado completa
       // a mesma linha logo depois (upsert por sessão no /funnel).
-      fireFunnel({
+      var patchClique = {
         step: 'lead', lead_submitted: 1, nome: nome, telefone: tel, email: email,
         cep: R.cep || undefined, bairro: R.bairro || undefined,
         cidade: R.cidade || undefined, uf: R.uf || undefined,
-      });
+      };
+      var pedidoClique = fireFunnelResp(patchClique);
+      // Atendente da vez (rodízio): resposta do envio acima; se não veio, repete UMA
+      // vez (o servidor mantém a mesma atendente para o mesmo visitante).
+      function obterAtribuicao() {
+        return pedidoClique.then(function (d) { return (d && d.atendente) ? d : fireFunnelResp(patchClique); });
+      }
 
       var btn = document.getElementById('btn3');
       btn.innerHTML = '<span class="spin"></span>Verificando cobertura…';
@@ -4185,7 +4204,7 @@
             btn.innerHTML = BTN3_HTML;
             btn.disabled = false;
           }, 400);
-        });
+        }, obterAtribuicao);
       });
     }
 
@@ -4231,6 +4250,9 @@
       patch.telefone = R.tel;
       patch.email = R.email;
       if (VIAVEIS[r.viab]) patch.contact_clicked = 1; // vai pro WhatsApp da atendente
+      // Rodízio sem a atendente da vez (resposta não chegou): o servidor grava quem
+      // o cliente de fato vai falar (só aceita atendente do mesmo grupo).
+      if (R.semAtribuicao && R.atendente) patch.atendente_abriu = R.atendente;
       fireFunnel(patch);
 
       var cd = { lead_type: LEAD_TYPE[r.viab] };
@@ -4397,6 +4419,24 @@
         }).catch(function () { });
       } catch (_) { }
     }
+    // Igual ao fireFunnel, mas devolve a resposta ({ atendente, wa, ... }) ou null se
+    // falhar/passar de 4 s. Usado no clique de enviar: em regional com rodízio é o
+    // servidor quem diz qual atendente recebe o lead.
+    function fireFunnelResp(patch) {
+      return new Promise(function (resolve) {
+        var feito = false;
+        function fim(v) { if (feito) return; feito = true; clearTimeout(t); resolve(v); }
+        var t = setTimeout(function () { fim(null); }, 4000);
+        try {
+          fetch('/funnel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: JSON.stringify(patch || {}),
+          }).then(function (r) { return r.json(); }).then(fim, function () { fim(null); });
+        } catch (_) { fim(null); }
+      });
+    }
     // Monta o patch de resultado (HOT/WARM/COLD/MANUAL) a partir do estado R.
     function funnelResultado(viability, dist) {
       return {
@@ -4495,6 +4535,7 @@
       document.getElementById('btn3').disabled = true;
       R.lat = R.lon = R.cep = R.rua = R.bairro = R.cidade = R.uf = R.nome = R.tel = R.email = null;
       R.regional = R.atendente = R.wa = null;
+      R.rodizio = null; R.semAtribuicao = false;
       ultimoCEPBuscado = null;
       goTo('s3');
     }

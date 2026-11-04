@@ -25,7 +25,7 @@
 
 import { resolveRange, tzOffsetSeconds } from './_range.js';
 import { exigir, escopo, permite } from './_auth.js';
-import { cidadesAtendidas, chaveCidade, cidadeOficial } from '../../config/regionais.js';
+import { cidadesAtendidas, chaveCidade, cidadeOficial, RODIZIOS } from '../../config/regionais.js';
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -237,7 +237,11 @@ function montarCidades(rows, perfil, url) {
     if (!permite(perfil, url, c)) continue;
     m.set(chaveCidade(c.cidade, c.uf), {
       chave: chaveCidade(c.cidade, c.uf), cidade: c.cidade, uf: c.uf,
-      regional: c.regional, atendente: c.atendente, atendida: true,
+      // Cidade de regional com rodízio não tem dona única: atendente null e as
+      // atendentes do grupo em `donos` (o painel mostra todas).
+      regional: c.regional, atendente: c.rodizio ? null : c.atendente,
+      rodizio: c.rodizio || null, donos: c.rodizio ? RODIZIOS[c.rodizio] : [c.atendente],
+      por_atendente: {}, atendida: true,
       leads: 0, contatos: 0, vendas: 0, receita: 0,
     });
   }
@@ -248,12 +252,15 @@ function montarCidades(rows, perfil, url) {
       const of = cidadeOficial(r.cidade, r.uf);
       o = {
         chave, cidade: of ? of.cidade : (r.cidade || null), uf: of ? of.uf : (r.uf || ''),
-        regional: r.regional ?? null, atendente: r.atendente ?? null, atendida: !!of,
+        regional: r.regional ?? null, atendente: r.atendente ?? null,
+        rodizio: null, donos: r.atendente ? [r.atendente] : [], por_atendente: {}, atendida: !!of,
         leads: 0, contatos: 0, vendas: 0, receita: 0,
       };
       m.set(chave, o);
     }
     o.leads += num(r.leads);
+    // Quem de fato recebeu os leads da cidade (o painel mostra isso nas cidades com rodízio).
+    if (r.atendente) o.por_atendente[r.atendente] = (o.por_atendente[r.atendente] || 0) + num(r.leads);
     o.contatos += num(r.contatos);
     o.vendas += num(r.vendas);
     o.receita += num(r.receita);

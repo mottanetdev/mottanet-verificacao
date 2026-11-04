@@ -23,6 +23,15 @@ export const ATENDENTES = {
   5: { nome: 'Giovanna', regional: 'curitiba', wa: '5541935004196' },
 };
 
+// Rodízio: regionais em que mais de uma atendente divide os leads em ordem (um
+// para cada, alternando), em vez de cada cidade ter uma dona fixa. Chave = regional,
+// valor = atendentes do grupo. A atendente e o WhatsApp de cada cidade em CIDADES
+// continuam valendo como PADRÃO (quando todas do grupo estão pausadas) e para
+// leads antigos. A vez e a pausa ficam no banco (tabela rodizio_atendentes).
+export const RODIZIOS = {
+  r2: [2, 3],
+};
+
 // atendente -> UF -> cidades
 const CIDADES = {
   1: {
@@ -125,7 +134,8 @@ export function cidadesAtendidas() {
   for (const [att, ufs] of Object.entries(CIDADES)) {
     for (const [uf, cidades] of Object.entries(ufs)) {
       for (const cidade of cidades) {
-        lista.push({ cidade, uf, atendente: Number(att), regional: ATENDENTES[att].regional });
+        const regional = ATENDENTES[att].regional;
+        lista.push({ cidade, uf, atendente: Number(att), regional, rodizio: RODIZIOS[regional] ? regional : null });
       }
     }
   }
@@ -136,6 +146,7 @@ export function cidadesAtendidas() {
 //   null                                  -> sem cidade (CEP não resolveu): chamador decide
 //   { regional:'fora', atendente:null, wa:null }           -> cidade não atendida
 //   { regional, atendente, wa }                            -> atendida
+//   { regional, atendente, wa, rodizio }                   -> atendida, em regional com rodízio
 // Sem UF, aceita a cidade se ela existir em uma única UF da tabela.
 export function resolver(cidade, uf) {
   const c = norm(cidade);
@@ -154,5 +165,9 @@ export function resolver(cidade, uf) {
   }
   if (!att) return { regional: 'fora', atendente: null, wa: null };
   const a = ATENDENTES[att];
-  return { regional: a.regional, atendente: att, wa: a.wa };
+  const r = { regional: a.regional, atendente: att, wa: a.wa };
+  // Cidade de regional com rodízio: atendente/wa acima são só o padrão; quem recebe
+  // o lead é definido no momento do envio (functions/funnel.js).
+  if (RODIZIOS[a.regional]) r.rodizio = a.regional;
+  return r;
 }

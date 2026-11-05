@@ -148,6 +148,7 @@
   .farol-cinza { background: #f4f4f5; color: #52525b; }
   .barra { height: 6px; border-radius: 999px; background: #f1f1f3; overflow: hidden; }
   .barra > span { display: block; height: 100%; border-radius: 999px; background: var(--brand-accent); }
+  .valor-faltando { border-color: var(--accent-red) !important; background: #fef2f2 !important; box-shadow: 0 0 0 2px rgba(185,28,28,.15); }
   .badge { display:inline-block; font-size: 0.6875rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
   .badge-lead { background:#dbeafe; color:#1e40af; }
   .badge-qual { background:#dcfce7; color:#166534; }
@@ -158,6 +159,7 @@
   .badge-wa { background:#dcfce7; color:#166534; }
   .badge-google { background:#fef3c7; color:#92400e; }
   .badge-direto { background:#f4f4f5; color:#52525b; }
+  .badge-repetido { background:#ffedd5; color:#9a3412; margin-left: .35rem; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -2229,16 +2231,24 @@
       return `<select class="lead-status border border-[color:var(--border)] rounded-lg px-2 py-1 text-xs bg-[color:var(--card)] text-[color:var(--text)]${destaque}"
                 data-session="${escapeHtml(l.session_id || '')}">${opts}</select>`;
     };
+    // Mesma pessoa em outro envio (telefone ou e-mail): só um selo, as contagens
+    // não mudam (cada envio é um lead, como no Meta).
+    const seloRepetido = l => l.repetido
+      ? ` <span class="badge badge-repetido" title="${escapeHtml(textoRepetido(l))}">repetido</span>` : '';
+    // Venda sem valor: campo vermelho até preencher (sem valor a venda não entra na
+    // receita nem vai como Purchase para o Meta).
+    const vendaSemValor = l => statusAtual(l) === 'venda' && !(Number(l.sale_value) > 0);
     const valueInput = l =>
-      `<input class="lead-value w-24 border border-[color:var(--border)] rounded-lg px-2 py-1 text-xs bg-[color:var(--card)] text-[color:var(--text)] mono"
+      `<input class="lead-value w-24 border ${vendaSemValor(l) ? 'valor-faltando' : 'border-[color:var(--border)]'} rounded-lg px-2 py-1 text-xs bg-[color:var(--card)] text-[color:var(--text)] mono"
               type="number" min="0" step="0.01" inputmode="decimal" placeholder="R$"
               value="${l.sale_value != null ? l.sale_value : ''}"
+              ${vendaSemValor(l) ? 'title="Informe o valor da venda"' : ''}
               data-session="${escapeHtml(l.session_id || '')}">`;
 
     tbody.innerHTML = pageRows.map((l, i) => `
       <tr class="row-hover border-b border-[color:var(--border)] cursor-pointer" data-idx="${i}">
         <td class="py-2 pr-4 text-[color:var(--dim)] whitespace-nowrap">${fmtDate(l.updated_at)}</td>
-        <td class="py-2 pr-4">${escapeHtml(l.nome || '—')}</td>
+        <td class="py-2 pr-4">${escapeHtml(l.nome || '—')}${seloRepetido(l)}</td>
         <td class="py-2 pr-4 mono text-xs">${escapeHtml(l.telefone || l.email || '—')}</td>
         <td class="py-2 pr-4">${pathBadge(l.viability)}</td>
         <td class="py-2 pr-4">${statusSelect(l)}</td>
@@ -2270,6 +2280,15 @@
       sel.addEventListener('change', e => {
         e.stopPropagation();
         saveLead(sel.getAttribute('data-session'), { status: sel.value });
+        // Marcou Venda sem valor: pede o valor na hora (campo vermelho + cursor nele).
+        const inp = sel.closest('tr') && sel.closest('tr').querySelector('.lead-value');
+        if (inp && sel.value === 'venda' && !(Number(inp.value) > 0)) {
+          inp.classList.add('valor-faltando');
+          inp.title = 'Informe o valor da venda';
+          inp.focus();
+        } else if (inp && sel.value !== 'venda') {
+          inp.classList.remove('valor-faltando');
+        }
       });
     });
     // Valor da venda editável.
@@ -2330,8 +2349,16 @@
     ['Conjunto',      l => l.utm_term],
     ['Uso',           l => USO_PT[l.uso] || l.uso],
     ['Tipo',          l => TIPO_PT[l.tipo] || l.tipo],
+    ['Repetido',      l => (l.repetido ? textoRepetido(l) : '')],
     ['Session ID',    l => l.session_id],
   ];
+
+  // "Mesma pessoa em 2 envios (também com Fernanda)" — usado no selo, na jornada e no CSV.
+  function textoRepetido(l) {
+    if (!l.repetido) return '';
+    const outras = (l.repetido.atendentes || []).map(n => nomeAtendente(n)).filter(Boolean);
+    return 'Mesma pessoa (telefone ou e-mail) em ' + l.repetido.vezes + ' envios nos últimos 120 dias' + (outras.length ? ' — também com ' + outras.join(', ') : '');
+  }
 
   const csvCell = v => {
     const s = v == null ? '' : String(v);
@@ -2588,6 +2615,7 @@
         kv('Nome', escapeHtml(l.nome || '—')),
         kv('E-mail', escapeHtml(l.email || '—')),
         kv('Telefone', escapeHtml(l.telefone || '—')),
+        ...(l.repetido ? [kv('Repetido', '<span class="badge badge-repetido">repetido</span> <span class="text-xs text-[color:var(--dim)]">' + escapeHtml(textoRepetido(l)) + '</span>')] : []),
       ]),
       grupo('Comercial', [
         kv('Status', escapeHtml(STATUS_PT[statusAtual(l)] || '—')),

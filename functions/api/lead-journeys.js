@@ -87,12 +87,49 @@ export async function onRequestGet(context) {
     // `cidade_chave` = mesma chave de /api/funnel-stats (cidades), para o painel
     // filtrar a lista ao clicar numa cidade mesmo com grafias diferentes.
     const leads = (rows.results || []).map(l => ({ ...l, cidade_chave: chaveCidade(l.cidade, l.uf) }));
+    await marcarRepetidos(env, leads);
     const ultimo = leads[leads.length - 1];
     const proximo = leads.length === limit && ultimo ? `${ultimo.created_at}:${ultimo.session_id}` : null;
     return json({ days, from, to, leads, proximo });
   } catch (err) {
     return json({ error: err.message }, 500);
   }
+}
+
+// Mesma pessoa em mais de um envio (decisão do usuário em 05/11/2026: só um SELO
+// na lista, as contagens não mudam — cada envio continua sendo um lead, como no
+// Meta). Mesmo telefone (8 últimos dígitos) ou mesmo e-mail em outro lead dos
+// últimos 120 dias, de qualquer atendente. Uma consulta só, pelo índice parcial
+// de leads. `repetido` = { vezes, atendentes: [outras atendentes] } ou ausente.
+// Falha aqui nunca derruba a lista.
+const JANELA_REPETIDO = 120 * 86400;
+async function marcarRepetidos(env, leads) {
+  if (!leads.length) return;
+  try {
+    const desde = Math.floor(Date.now() / 1000) - JANELA_REPETIDO;
+    const todos = (await env.DB.prepare(`
+      SELECT session_id, telefone, email, atendente FROM funnel_progress
+       WHERE lead_submitted = 1 AND is_bot = 0 AND created_at >= ?
+    `).bind(desde).all()).results || [];
+    const porChave = new Map();
+    const chaves = l => {
+      const k = [];
+      const tel = String(l.telefone || '').replace(/\D/g, '').slice(-8);
+      if (tel.length === 8) k.push('t' + tel);
+      const em = String(l.email || '').trim().toLowerCase();
+      if (em.includes('@')) k.push('e' + em);
+      return k;
+    };
+    for (const l of todos) for (const k of chaves(l)) (porChave.get(k) || porChave.set(k, new Map()).get(k)).set(l.session_id, l.atendente);
+    for (const l of leads) {
+      const outros = new Map();
+      for (const k of chaves(l)) for (const [sid, at] of porChave.get(k) || []) if (sid !== l.session_id) outros.set(sid, at);
+      if (outros.size) {
+        const ats = [...new Set([...outros.values()].filter(a => a && a !== l.atendente))];
+        l.repetido = { vezes: outros.size + 1, atendentes: ats };
+      }
+    }
+  } catch (_) { /* sem selo, a lista segue */ }
 }
 
 function json(body, status = 200) {

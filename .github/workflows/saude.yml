@@ -1,7 +1,13 @@
 # Alerta automático: roda a checagem de saúde do painel (functions/api/saude.js)
-# duas vezes por dia. Se houver qualquer problema, a execução FALHA e o GitHub
-# manda um e-mail para o dono do repositório ("Run failed: Saúde do painel").
-# Os problemas aparecem no resumo da execução (aba Actions do repositório).
+# às 09:00 e às 15:00 (Brasília).
+#
+# Como avisa: com problema, abre (ou atualiza) um aviso — issue com o rótulo
+# "alerta-painel" — com a lista completa de problemas e o resumo. O GitHub manda o
+# texto inteiro por e-mail para o dono do repositório (mencionado no aviso).
+# Enquanto o problema continuar, cada checagem comenta no mesmo aviso (novo e-mail
+# com o status atual). Quando tudo volta ao normal, comenta "✅ Tudo certo" e fecha.
+# A execução só FALHA (e-mail "Run failed") se a própria checagem não responder —
+# site fora do ar, segredo errado.
 #
 # Precisa do secret do repositório SYNC_SECRET (o mesmo SYNC_SECRET do projeto
 # mottanet-verificacao no Cloudflare): Settings → Secrets and variables → Actions.
@@ -13,12 +19,19 @@ on:
     - cron: '0 18 * * *'   # 15:00 em Brasília
   workflow_dispatch: {}     # botão "Run workflow" para rodar na hora
 
+permissions:
+  issues: write
+
 jobs:
   checar:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      DONO: ${{ github.repository_owner }}
     steps:
-      - name: Checar o painel
+      - name: Checar o painel e avisar
         env:
           SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
         run: |
@@ -26,21 +39,65 @@ jobs:
           if [ -z "$SYNC_SECRET" ]; then echo "Falta o secret SYNC_SECRET no repositório."; exit 1; fi
           code=$(curl -s -o saude.json -w '%{http_code}' --max-time 60 \
             -H "x-sync-secret: $SYNC_SECRET" https://mottanet-verificacao.pages.dev/api/saude || echo 000)
+
+          gh label create alerta-painel --color D93F0B --description "Alerta automático do painel" --force >/dev/null 2>&1 || true
+          aberto=$(gh issue list --label alerta-painel --state open --json number -q '.[0].number' 2>/dev/null || true)
+
           if [ "$code" != "200" ]; then
-            echo "### ❌ A checagem não respondeu (HTTP $code) — o site ou o painel pode estar fora do ar." >> "$GITHUB_STEP_SUMMARY"
+            texto="### ❌ A checagem não respondeu (HTTP $code)
+
+          O site ou o painel pode estar fora do ar. Abra https://mottanet-verificacao.pages.dev e o painel para conferir.
+
+          @$DONO"
+            if [ -n "$aberto" ]; then gh issue comment "$aberto" --body "$texto"; else gh issue create --title "❌ Painel Mottanet: a checagem não respondeu" --label alerta-painel --body "$texto"; fi
+            echo "$texto" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          {
-            echo "### Saúde do painel — $(jq -r '.verificado_em' saude.json)"
-            if [ "$(jq -r '.ok' saude.json)" = "true" ]; then echo "✅ Tudo certo."; fi
-            jq -r '.problemas[] | (if .nivel == "erro" then "- ❌ " else "- ⚠️ " end) + .texto' saude.json
-            echo ""
-            echo "<details><summary>Resumo</summary>"
-            echo ""
-            echo '```json'
-            jq '.resumo' saude.json
-            echo '```'
-            echo "</details>"
-          } >> "$GITHUB_STEP_SUMMARY"
-          jq -r '.problemas[] | "[" + .nivel + "] " + .texto' saude.json
-          [ "$(jq -r '.ok' saude.json)" = "true" ]
+
+          ok=$(jq -r '.ok' saude.json)
+          n=$(jq -r '.problemas | length' saude.json)
+          quando=$(jq -r '.verificado_em | (.[8:10] + "/" + .[5:7] + "/" + .[0:4] + " " + .[11:16])' saude.json)
+          resumo=$(jq -r '.resumo |
+            "- Leads nas últimas 24h: \(.leads_24h // 0) (último: \(.ultimo_lead // "-"))\n" +
+            "- Leads aceitos pelo Meta (24h): \(.eventos_24h.Lead.aceitos // 0) de \(.eventos_24h.Lead.enviados // 0)\n" +
+            "- Leads sem evento no Meta (24h): \(.leads_sem_evento_meta_24h // 0)\n" +
+            "- Vendas sem valor: \(.vendas_sem_valor // 0)\n" +
+            "- Gasto do Meta atualizado: \(.meta_atualizado // "-")\n" +
+            "- Google Ads atualizado: \(.google_atualizado // "-")\n" +
+            "- Cotação do dólar: \(.cotacao_dolar // "-")"' saude.json)
+
+          if [ "$ok" = "true" ]; then
+            echo "### ✅ Tudo certo — $quando" >> "$GITHUB_STEP_SUMMARY"
+            echo "$resumo" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$aberto" ]; then
+              gh issue comment "$aberto" --body "### ✅ Tudo certo — $quando
+
+          Os problemas deste aviso foram resolvidos.
+
+          **Resumo**
+          $resumo
+
+          @$DONO"
+              gh issue close "$aberto"
+            fi
+            exit 0
+          fi
+
+          lista=$(jq -r '.problemas[] | (if .nivel == "erro" then "- ❌ " else "- ⚠️ " end) + .texto' saude.json)
+          plural=$([ "$n" = "1" ] && echo "problema" || echo "problemas")
+          texto="### ⚠️ $n $plural — verificado em $quando
+
+          $lista
+
+          **Resumo**
+          $resumo
+
+          ❌ = erro (resolver logo) · ⚠️ = atenção. Este aviso se fecha sozinho quando tudo voltar ao normal.
+
+          @$DONO"
+          echo "$texto" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$aberto" ]; then
+            gh issue comment "$aberto" --body "$texto"
+          else
+            gh issue create --title "⚠️ Painel Mottanet: $n $plural" --label alerta-painel --body "$texto"
+          fi

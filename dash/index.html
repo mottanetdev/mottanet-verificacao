@@ -127,6 +127,27 @@
   .at-3 { background: #fce7f3; color: #9d174d; } /* atendente 3 (R2 B)     — rosa */
   .at-4 { background: #e0e7ff; color: #3730a3; } /* atendente 4 (R3)       — índigo */
   .at-5 { background: #e0f2fe; color: #075985; } /* atendente 5 (Curitiba) — azul-céu */
+  /* Aba Campanhas: indicadores para "bater o olho" */
+  .hero { position: relative; overflow: hidden; }
+  .hero::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--hero-cor, var(--brand)); }
+  .hero-ico { width: 2.25rem; height: 2.25rem; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--hero-fundo, var(--brand-100)); color: var(--hero-cor, var(--brand)); flex-shrink: 0; }
+  .hero-ico svg { width: 1.15rem; height: 1.15rem; }
+  .hero-valor { font-size: 2rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .delta { display: inline-flex; align-items: center; gap: .2rem; font-size: .75rem; font-weight: 600; padding: .15rem .5rem; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .delta-bom { background: #dcfce7; color: #166534; }
+  .delta-ruim { background: #fee2e2; color: #991b1b; }
+  .delta-neutro { background: #f4f4f5; color: #52525b; }
+  .mini-kpi { padding: .25rem 1rem; border-left: 1px solid var(--border); }
+  .mini-kpi:first-child { border-left: 0; padding-left: 0; }
+  .mini-kpi .v { font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .farol { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; font-weight: 600; padding: .2rem .6rem; border-radius: 999px; }
+  .farol::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+  .farol-verde { background: #dcfce7; color: #166534; }
+  .farol-amarelo { background: #fef3c7; color: #92400e; }
+  .farol-vermelho { background: #fee2e2; color: #991b1b; }
+  .farol-cinza { background: #f4f4f5; color: #52525b; }
+  .barra { height: 6px; border-radius: 999px; background: #f1f1f3; overflow: hidden; }
+  .barra > span { display: block; height: 100%; border-radius: 999px; background: var(--brand-accent); }
   .badge { display:inline-block; font-size: 0.6875rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
   .badge-lead { background:#dbeafe; color:#1e40af; }
   .badge-qual { background:#dcfce7; color:#166534; }
@@ -156,10 +177,12 @@
       </div>
       <!-- Período: atalhos 7/30/90 + intervalo personalizado (from/to nos endpoints) -->
       <div class="flex flex-col items-end gap-2">
-        <div class="flex items-center gap-2" id="range-picker">
+        <div class="flex items-center justify-end flex-wrap gap-2" id="range-picker">
           <button class="range-btn" data-days="7">7d</button>
           <button class="range-btn active" data-days="30">30d</button>
           <button class="range-btn" data-days="90">90d</button>
+          <button class="range-btn" data-mes="atual" title="Do dia 1º deste mês até hoje">Este mês</button>
+          <button class="range-btn" data-mes="anterior" title="Do dia 1º ao último dia do mês passado">Mês passado</button>
           <button class="range-btn" id="range-custom-btn" aria-expanded="false">Período…</button>
         </div>
         <div id="range-custom" class="hidden flex items-center gap-2 text-xs text-[color:var(--dim)]">
@@ -175,6 +198,7 @@
       <nav id="tabs" class="flex items-center" role="tablist" aria-label="Seções do painel">
         <button class="nav-tab active" data-tab="leads" role="tab" aria-selected="true">Leads</button>
         <button class="nav-tab" data-tab="indicadores" role="tab" aria-selected="false">Indicadores</button>
+        <button class="nav-tab hidden" data-tab="campanhas" role="tab" aria-selected="false">Campanhas</button>
         <button class="nav-tab" data-tab="rastreamento" role="tab" aria-selected="false">Rastreamento</button>
         <span id="atualizado-em" class="ml-auto mr-3 text-xs text-[color:var(--muted)] pb-2" title="O painel confere novidades a cada 2 minutos"></span>
         <span id="perfil-nome" class="text-xs text-[color:var(--muted)] pb-2"></span>
@@ -696,6 +720,175 @@
     </div>
 
     <!-- ABA: RASTREAMENTO — saúde técnica do pixel -->
+    <!-- Campanhas: investimento das plataformas x leads reais do painel (só quem vê tudo) -->
+    <div id="tab-campanhas" class="tab-panel space-y-6 hidden" role="tabpanel">
+      <!-- Visão: geral, só Meta Ads ou só Google Ads (a API recalcula tudo) -->
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-2" id="camp-visao" role="group" aria-label="Visão das campanhas">
+          <button type="button" class="range-btn active" data-plataforma="">Visão geral</button>
+          <button type="button" class="range-btn" data-plataforma="meta">Meta Ads</button>
+          <button type="button" class="range-btn" data-plataforma="google">Google Ads</button>
+        </div>
+        <div id="camp-periodo" class="text-sm text-[color:var(--dim)]"></div>
+      </div>
+      <div id="camp-visao-nota" class="hidden text-xs text-[color:var(--muted)] -mt-3"></div>
+      <!-- 1) Os 4 números principais, com comparação ao período anterior -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" id="camp-hero"></section>
+      <div id="camp-hero-nota" class="text-xs text-[color:var(--muted)] -mt-3"></div>
+      <!-- 2) Números de apoio -->
+      <section class="card px-5 py-4"><div class="flex flex-wrap gap-y-3" id="camp-mini"></div></section>
+      <!-- 3) Placar por diretor (farol pelo custo por lead) -->
+      <section>
+        <div class="flex items-end justify-between gap-3 flex-wrap mb-3">
+          <div>
+            <div class="sec-title">Placar por diretor</div>
+            <div class="sec-sub" id="camp-placar-sub">Farol pelo custo por lead em relação à média do período.</div>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap text-xs">
+            <span class="farol farol-verde">até a média</span><span class="farol farol-amarelo">até 30% acima</span><span class="farol farol-vermelho">mais de 30% acima</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="camp-placar"></div>
+      </section>
+
+      <!-- Cidades: gasto pelo NOME do conjunto (cidade) x leads pelo CEP -->
+      <section class="card p-5" id="camp-alertas-sec">
+        <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+          <div>
+            <div class="sec-title">Alertas de performance por cidade</div>
+            <div class="sec-sub">Custo por lead 30% acima da média do período, ou R$ 50 ou mais gastos sem nenhum lead dos anúncios.</div>
+          </div>
+          <label class="text-xs text-[color:var(--dim)] flex items-center gap-2">Diretor:
+            <select id="camp-diretor-filtro" class="border border-[color:var(--border)] rounded-lg px-2 py-1 text-sm bg-[color:var(--card)] text-[color:var(--text)]"><option value="">Todos</option></select>
+          </label>
+        </div>
+        <div id="camp-alertas" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+        <button type="button" id="camp-alertas-mais" class="range-btn mt-3 hidden"></button>
+      </section>
+      <!-- Evolução: investimento (barras) x leads (linhas), por dia ou semana -->
+      <section class="card p-5">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <div class="sec-title">Evolução</div>
+            <div class="sec-sub">Investimento das plataformas e leads do painel (todas as origens) no período.</div>
+          </div>
+          <div class="flex gap-2" id="camp-evol-modo">
+            <button type="button" class="range-btn active" data-modo="dia">Diário</button>
+            <button type="button" class="range-btn" data-modo="semana">Semanal</button>
+          </div>
+        </div>
+        <div class="relative h-72 mt-3"><canvas id="chart-camp-evol"></canvas></div>
+      </section>
+
+      <div class="pt-2"><div class="kpi-label">Detalhamento</div></div>
+      <!-- Por diretor: investimento pelo nome da campanha (RG1/RG2/RG3/CURITIBA) -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="card p-5">
+          <div class="sec-title">Investimento x leads por diretor</div>
+          <div class="sec-sub">Gasto e leads das campanhas de cada diretor (pelo nome da campanha).</div>
+          <div class="relative h-64 mt-3"><canvas id="chart-camp-diretor"></canvas></div>
+        </div>
+        <div class="card p-5">
+          <div class="sec-title">Custo por lead por diretor</div>
+          <div class="sec-sub">Gasto ÷ leads das campanhas do diretor, total e só com cobertura.</div>
+          <div class="relative h-64 mt-3"><canvas id="chart-camp-cpl"></canvas></div>
+        </div>
+      </section>
+      <section class="card p-5">
+        <div class="sec-title mb-1">Resumo por diretor</div>
+        <div class="sec-sub mb-3">"Leads na regional" conta pelo CEP todos que moram na regional, de qualquer origem.</div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-left text-[color:var(--dim)] border-b border-[color:var(--border)]">
+                <th class="py-2 pr-4 kpi-label">Diretor</th>
+                <th class="py-2 pr-4 kpi-label">Regional</th>
+                <th class="py-2 pr-4 kpi-label text-right">Gasto</th>
+                <th class="py-2 pr-4 kpi-label text-right">Leads das campanhas</th>
+                <th class="py-2 pr-4 kpi-label text-right">Com cobertura</th>
+                <th class="py-2 pr-4 kpi-label text-right">Custo/lead</th>
+                <th class="py-2 pr-4 kpi-label text-right">Custo/lead c/ cobertura</th>
+                <th class="py-2 pr-4 kpi-label text-right">Vendas</th>
+                <th class="py-2 pr-4 kpi-label text-right">Receita</th>
+                <th class="py-2 kpi-label text-right">Leads na regional</th>
+              </tr>
+            </thead>
+            <tbody id="camp-dir-tbody" class="num"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card p-5">
+        <div class="sec-title">Ranking por cidade</div>
+        <div class="sec-sub mb-3">Investimento dos conjuntos com o nome da cidade e leads pelo CEP de quem preencheu. Investimento de Meta + Google (conjuntos e grupos de anúncios com o nome da cidade). O custo por lead usa os leads do Meta e, quando o Google tem gasto na cidade, os do Google. Performance Max não informa gasto por cidade.</div>
+        <div class="overflow-x-auto max-h-[560px] overflow-y-auto">
+          <table class="w-full text-sm">
+            <thead class="sticky top-0 bg-[color:var(--card)]">
+              <tr class="text-left text-[color:var(--dim)] border-b border-[color:var(--border)]">
+                <th class="py-2 pr-4 kpi-label">Cidade</th>
+                <th class="py-2 pr-4 kpi-label">Diretor</th>
+                <th class="py-2 pr-4 kpi-label text-right">Investimento</th>
+                <th class="py-2 pr-4 kpi-label text-right">Impressões</th>
+                <th class="py-2 pr-4 kpi-label text-right">Cliques</th>
+                <th class="py-2 pr-4 kpi-label text-right">Leads dos anúncios</th>
+                <th class="py-2 pr-4 kpi-label text-right">Com cobertura</th>
+                <th class="py-2 pr-4 kpi-label text-right">Custo/lead</th>
+                <th class="py-2 pr-4 kpi-label text-right">Custo/lead c/ cobertura</th>
+                <th class="py-2 pr-4 kpi-label text-right">Leads (todas as origens)</th>
+                <th class="py-2 pr-4 kpi-label text-right">Vendas</th>
+                <th class="py-2 kpi-label text-right">Receita</th>
+              </tr>
+            </thead>
+            <tbody id="camp-cid-tbody" class="num"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card p-5">
+        <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+          <div>
+            <div class="sec-title">Campanhas</div>
+            <div class="sec-sub">Gasto, impressões e cliques no link das plataformas ao lado dos leads do painel no mesmo período. O custo por lead usa os leads reais do painel.</div>
+            <div id="camp-status" class="text-xs text-[color:var(--muted)] mt-1"></div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="camp-atualizar" type="button" class="range-btn" title="Buscar agora os números do Meta">Atualizar agora</button>
+            <button id="camp-csv" type="button" class="range-btn" title="Baixar a tabela em CSV">
+              <svg class="icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Exportar CSV
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-left text-[color:var(--dim)] border-b border-[color:var(--border)]">
+                <th class="py-2 pr-4 kpi-label">Campanha</th>
+                <th class="py-2 pr-4 kpi-label">Plataforma</th>
+                <th class="py-2 pr-4 kpi-label text-right">Impressões</th>
+                <th class="py-2 pr-4 kpi-label text-right">Cliques</th>
+                <th class="py-2 pr-4 kpi-label text-right">CTR</th>
+                <th class="py-2 pr-4 kpi-label text-right">Alcance</th>
+                <th class="py-2 pr-4 kpi-label text-right">Frequência</th>
+                <th class="py-2 pr-4 kpi-label text-right">CPM</th>
+                <th class="py-2 pr-4 kpi-label text-right">Gasto</th>
+                <th class="py-2 pr-4 kpi-label text-right">Leads</th>
+                <th class="py-2 pr-4 kpi-label text-right">Com cobertura</th>
+                <th class="py-2 pr-4 kpi-label text-right">Custo/lead</th>
+                <th class="py-2 pr-4 kpi-label text-right">Custo/lead c/ cobertura</th>
+                <th class="py-2 pr-4 kpi-label text-right">Vendas</th>
+                <th class="py-2 pr-4 kpi-label text-right">Receita</th>
+                <th class="py-2 kpi-label text-right">ROAS</th>
+              </tr>
+            </thead>
+            <tbody id="camp-tbody" class="num"></tbody>
+            <tfoot id="camp-tfoot" class="num"></tfoot>
+          </table>
+        </div>
+      </section>
+      <p class="text-xs text-[color:var(--muted)] px-1">Valores em R$ convertidos do dólar pela cotação PTAX do dia de cada gasto (Banco Central). Não incluem IOF nem taxa do cartão.</p>
+    </div>
+
     <div id="tab-rastreamento" class="tab-panel space-y-6 hidden" role="tabpanel">
 
     <!-- Saúde do rastreamento -->
@@ -794,6 +987,7 @@
     if (perfil.role === 'atendente') qs('#perfil-nome').innerHTML = chipAtendente(perfil.atendente);
     else qs('#perfil-nome').textContent = perfil.nome;
     if (!perfil.ve_rastreamento) qs('#tabs [data-tab="rastreamento"]').classList.add('hidden');
+    if (perfil.ve_campanhas) qs('#tabs [data-tab="campanhas"]').classList.remove('hidden');
     if (!perfil.ve_tudo) qs('#comparativo-sec').classList.add('hidden');
     // Atendentes das regionais (R1/R2/R3): painel enxuto, sem a aba Indicadores.
     // Os 10 KPIs completos passam para o topo da aba Leads, no lugar do resumo
@@ -1110,6 +1304,479 @@
     if (!quem.length) return '<span class="text-xs text-[color:var(--muted)]">Rodízio ' + escapeHtml(REG_PT[c.rodizio] || '') + '</span>';
     return quem.map(([a, n]) => chipAtendente(a) + ' <span class="mono text-xs text-[color:var(--muted)] mr-1">' + fmtInt(n) + '</span>').join(' ');
   }
+
+  // -------- Campanhas (investimento x leads) --------
+  // Carrega só quando a aba é aberta (cada abertura pode buscar o Meta, no máximo
+  // 1x por hora, ver functions/api/campanhas.js). `campanhasPeriodo` evita
+  // recarregar ao voltar para a aba no mesmo período.
+  let campanhasPeriodo = null;
+  let campanhasLinhas = [];
+  // Visão escolhida: '' = geral, 'meta' ou 'google'.
+  let campPlataforma = '';
+  const campChave = () => rangeQS(currentRange) + (campPlataforma ? '&plataforma=' + campPlataforma : '');
+  const divSeguro = (a, b) => (b > 0 ? a / b : null);
+  const fmtPct = v => (v == null ? '—' : (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%');
+  const fmtBRLouTraco = v => (v == null ? '—' : fmtBRL(v));
+  const fmtRoas = v => (v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + 'x');
+  const fmtDec = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function metricas(l) {
+    return {
+      ctr: divSeguro(l.cliques, l.impressoes),
+      cpl: l.tem_custo ? divSeguro(l.gasto, l.leads) : null,
+      cplCob: l.tem_custo ? divSeguro(l.gasto, l.com_cobertura) : null,
+      roas: l.tem_custo ? divSeguro(l.receita, l.gasto) : null,
+    };
+  }
+
+  async function loadCampanhas(forcar) {
+    const periodo = campChave();
+    qs('#camp-status').textContent = forcar ? 'Buscando os números do Meta…' : 'Carregando…';
+    let d;
+    try { d = await fetchJson(`/api/campanhas?${periodo}${forcar ? '&atualizar=1' : ''}`); } catch (_) { d = null; }
+    if (!d || d.error) { qs('#camp-status').textContent = 'Não foi possível carregar as campanhas agora.'; return; }
+    campanhasPeriodo = periodo;
+    campanhasLinhas = d.linhas || [];
+    campanhasDados = d;
+    // Datas exatas que entraram na conta (os atalhos 7d/30d/90d voltam N dias a
+    // partir de agora, então podem pegar o fim do mês anterior).
+    const notas = {
+      meta: 'Só Meta Ads: gasto das campanhas do Meta e leads vindos do Meta (campanhas e orgânico do anúncio).',
+      google: 'Só Google Ads: gasto das campanhas do Google e leads vindos do Google. As campanhas Performance Max não têm grupos por cidade, então o ranking por cidade mostra os leads mas não o custo por cidade.',
+    };
+    qs('#camp-visao-nota').textContent = notas[campPlataforma] || '';
+    qs('#camp-visao-nota').classList.toggle('hidden', !notas[campPlataforma]);
+    qs('#camp-periodo').innerHTML = d.data_inicio && d.data_fim
+      ? 'Período desta aba: <b>' + d.data_inicio.split('-').reverse().join('/') + '</b> a <b>' + d.data_fim.split('-').reverse().join('/') + '</b>'
+      : '';
+    const partes = [];
+    // Detalhe técnico (token, mensagem de erro do Meta) só para o administrador.
+    const tecnico = perfil.role === 'admin';
+    if (!d.meta.configurado) partes.push(tecnico ? 'Meta: ainda não conectado (falta o token de acesso).' : 'Meta: números ainda não disponíveis.');
+    else if (d.meta.erro && !d.meta.atualizado_em) partes.push(tecnico ? 'Meta: erro ao buscar — ' + d.meta.erro : 'Meta: não foi possível atualizar agora.');
+    else partes.push('Meta atualizado ' + (d.meta.atualizado_em ? 'às ' + new Date(d.meta.atualizado_em * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—') + (d.meta.erro ? (tecnico ? ' (última tentativa falhou: ' + d.meta.erro + ')' : ' (a última atualização não deu certo; mostrando os números anteriores)') : ''));
+    partes.push(d.google.atualizado_em
+      ? 'Google atualizado às ' + new Date(d.google.atualizado_em * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (d.google.erro ? ' (último envio falhou)' : '')
+      : (d.google.configurado ? 'Google conectado.' : (tecnico ? 'Google: aguardando o script do Google Ads.' : 'Google: números ainda não disponíveis.')));
+    if (d.cambio) partes.push(d.cambio.sem_cotacao
+      ? 'Atenção: sem cotação do dólar para parte do período (valores em US$ nesses dias).'
+      : 'Gasto da conta em US$ convertido para R$ pela cotação PTAX do dia (Banco Central).');
+    qs('#camp-status').textContent = partes.join(' · ');
+    const pedido = ++pedidoCamp;
+    campAnterior = null;
+    renderCampanhas();
+    renderDiretores();
+    renderPlacar();
+    carregarAnterior(d, pedido);
+    renderCidadesCampanha();
+    renderEvolucao();
+  }
+
+  function renderCampanhas() {
+    const L = campanhasLinhas;
+    const tbody = qs('#camp-tbody');
+    if (!L.length) {
+      tbody.innerHTML = '<tr><td colspan="16" class="py-6 text-center text-[color:var(--muted)]">Sem campanhas nem leads neste período.</td></tr>';
+      qs('#camp-tfoot').innerHTML = ''; qs('#camp-hero').innerHTML = ''; qs('#camp-mini').innerHTML = '';
+      return;
+    }
+    const cel = (v, extra = '') => `<td class="py-2 pr-4 text-right ${extra}">${v}</td>`;
+    tbody.innerHTML = L.map(l => {
+      const m = metricas(l);
+      return `<tr class="border-b border-[color:var(--border)]">
+        <td class="py-2 pr-4 font-sans">${escapeHtml(l.campanha)}${l.tem_custo ? '' : ' <span class="text-[11px] text-[color:var(--muted)]">sem gasto registrado</span>'}</td>
+        <td class="py-2 pr-4 font-sans text-[color:var(--dim)]">${escapeHtml(l.plataforma)}</td>
+        ${cel(l.tem_custo ? fmtInt(l.impressoes) : '—')}${cel(l.tem_custo ? fmtInt(l.cliques) : '—')}${cel(fmtPct(m.ctr))}${cel(l.alcance ? fmtInt(l.alcance) : '—')}${cel(l.frequencia ? fmtDec(l.frequencia) : '—')}${cel(fmtBRLouTraco(l.tem_custo ? divSeguro(l.gasto * 1000, l.impressoes) : null))}
+        ${cel(l.tem_custo ? fmtBRL(l.gasto) : '—')}${cel(fmtInt(l.leads), 'font-semibold')}${cel(fmtInt(l.com_cobertura), 'accent-green')}
+        ${cel(fmtBRLouTraco(m.cpl))}${cel(fmtBRLouTraco(m.cplCob))}${cel(fmtInt(l.vendas))}${cel(fmtBRL(l.receita))}${cel(fmtRoas(m.roas))}
+      </tr>`;
+    }).join('');
+    const t = totaisCamp(L);
+    const temGasto = t.gasto > 0;
+    const alc = campanhasDados && campanhasDados.alcance_total;
+    qs('#camp-tfoot').innerHTML = `<tr class="font-semibold">
+      <td class="py-2 pr-4 font-sans">Total</td><td></td>
+      ${cel(temGasto ? fmtInt(t.imp) : '—')}${cel(temGasto ? fmtInt(t.cli) : '—')}${cel(fmtPct(divSeguro(t.cli, t.imp)))}${cel(alc ? fmtInt(alc.alcance) : '—')}${cel(alc && alc.frequencia ? fmtDec(alc.frequencia) : '—')}${cel(fmtBRLouTraco(temGasto ? divSeguro(t.gasto * 1000, t.imp) : null))}
+      ${cel(temGasto ? fmtBRL(t.gasto) : '—')}${cel(fmtInt(t.leads))}${cel(fmtInt(t.cob), 'accent-green')}
+      ${cel(fmtBRLouTraco(temGasto ? divSeguro(t.gasto, t.leadsPagos) : null))}${cel(fmtBRLouTraco(temGasto ? divSeguro(t.gasto, t.cobPagos) : null))}
+      ${cel(fmtInt(t.vendas))}${cel(fmtBRL(t.receita))}${cel(fmtRoas(temGasto ? divSeguro(t.receitaPaga, t.gasto) : null))}
+    </tr>`;
+    renderHero();
+  }
+
+  // Totais da tabela de campanhas: gasto só das linhas com custo; custo por lead
+  // pago = gasto ÷ leads dessas linhas.
+  function totaisCamp(L) {
+    const t = { leads: 0, cob: 0, vendas: 0, receita: 0, gasto: 0, imp: 0, cli: 0, leadsPagos: 0, cobPagos: 0, receitaPaga: 0, vendasPagas: 0, gastoMeta: 0, gastoGoogle: 0 };
+    for (const l of L) {
+      t.leads += l.leads; t.cob += l.com_cobertura; t.vendas += l.vendas; t.receita += l.receita;
+      if (l.tem_custo) {
+        t.gasto += l.gasto; t.imp += l.impressoes; t.cli += l.cliques; t.leadsPagos += l.leads; t.cobPagos += l.com_cobertura; t.receitaPaga += l.receita; t.vendasPagas += l.vendas;
+        if (l.plataforma === 'Google') t.gastoGoogle += l.gasto; else t.gastoMeta += l.gasto;
+      }
+    }
+    return t;
+  }
+
+  // ---- Indicadores principais (comparação com o período anterior) ----
+  // Período anterior = mesmo número de dias, logo antes. Buscado com &leve=1 (sem
+  // chamar o Meta). `pedidoCamp` descarta resposta de um período/visão antigo.
+  let campAnterior = null;
+  let pedidoCamp = 0;
+  const somaDias = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const brData = ymd => ymd.split('-').reverse().join('/');
+  function periodoAnterior(ini, fim) {
+    const dias = Math.round((Date.parse(fim) - Date.parse(ini)) / 86400000) + 1;
+    const to = somaDias(ini, -1);
+    return { from: somaDias(to, -(dias - 1)), to };
+  }
+  async function carregarAnterior(d, pedido) {
+    campAnterior = null;
+    if (!d.data_inicio || !d.data_fim) return;
+    const ant = periodoAnterior(d.data_inicio, d.data_fim);
+    let p = null;
+    try { p = await fetchJson(`/api/campanhas?from=${ant.from}&to=${ant.to}&leve=1${campPlataforma ? '&plataforma=' + campPlataforma : ''}`); } catch (_) { p = null; }
+    if (pedido !== pedidoCamp) return;
+    campAnterior = (!p || p.error) ? { erro: true, t: {}, from: ant.from, to: ant.to } : { t: totaisCamp(p.linhas || []), from: ant.from, to: ant.to };
+    renderHero();
+  }
+  // Variação em %: "bom" depende do indicador (custo por lead caindo é bom).
+  const fmtAnterior = v => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  function deltaHtml(atual, anterior, maiorEhMelhor) {
+    if (!campAnterior) return '';
+    if (atual == null || anterior == null || !anterior) return '';
+    const v = (atual - anterior) / anterior;
+    const rotulo = 'Período anterior (' + brData(campAnterior.from) + ' a ' + brData(campAnterior.to) + '): ' + fmtAnterior(anterior);
+    if (Math.abs(v) < 0.01) return '<span class="delta delta-neutro" title="' + rotulo + '">= estável</span>';
+    const sobe = v > 0;
+    const classe = maiorEhMelhor == null ? 'delta-neutro' : ((sobe === maiorEhMelhor) ? 'delta-bom' : 'delta-ruim');
+    return '<span class="delta ' + classe + '" title="' + rotulo + '">' + (sobe ? '▲' : '▼') + ' ' + Math.abs(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + '%</span>';
+  }
+  const ICO = {
+    gasto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    leads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    cpl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>',
+    cob: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+  };
+  function renderHero() {
+    const L = campanhasLinhas;
+    if (!L.length) { qs('#camp-hero').innerHTML = ''; qs('#camp-mini').innerHTML = ''; return; }
+    const t = totaisCamp(L);
+    const a = campAnterior ? campAnterior.t : {};
+    const temGasto = t.gasto > 0;
+    const cpl = temGasto ? divSeguro(t.gasto, t.leadsPagos) : null;
+    const cplA = a.gasto ? divSeguro(a.gasto, a.leadsPagos) : null;
+    const cplCob = temGasto ? divSeguro(t.gasto, t.cobPagos) : null;
+    const pctCob = divSeguro(t.cobPagos, t.leadsPagos);
+    const outras = t.leads - t.leadsPagos;
+    const card = (cor, fundo, ico, rot, valor, delta, sub) => `<div class="card hero p-5" style="--hero-cor:${cor};--hero-fundo:${fundo}">
+        <div class="flex items-center justify-between gap-2"><div class="flex items-center gap-3 min-w-0"><span class="hero-ico">${ico}</span><span class="kpi-label whitespace-nowrap">${rot}</span></div>${delta}</div>
+        <div class="hero-valor mt-3">${valor}</div>
+        <div class="kpi-hint mt-1">${sub}</div>
+      </div>`;
+    const subGasto = !campPlataforma && temGasto
+      ? 'Meta ' + fmtBRL(t.gastoMeta) + ' · Google ' + fmtBRL(t.gastoGoogle)
+      : 'gasto ' + (campPlataforma === 'google' ? 'do Google Ads' : campPlataforma === 'meta' ? 'do Meta Ads' : 'das plataformas') + ' no período';
+    const notaComp = qs('#camp-hero-nota');
+    if (notaComp) notaComp.textContent = campAnterior && !campAnterior.erro && (campAnterior.t.gasto > 0 || campAnterior.t.leads > 0)
+      ? 'Setas: comparação com o período anterior de mesmo tamanho (' + brData(campAnterior.from) + ' a ' + brData(campAnterior.to) + '). Verde = melhorou, vermelho = piorou. Passe o mouse para ver o valor anterior.'
+      : '';
+    qs('#camp-hero').innerHTML =
+      card('#f7922d', '#fff4e8', ICO.gasto, 'Investimento', temGasto ? fmtBRL(t.gasto) : '—', deltaHtml(temGasto ? t.gasto : null, a.gasto, null), subGasto) +
+      card('#04478f', '#e7eff9', ICO.leads, 'Leads', fmtInt(t.leadsPagos), deltaHtml(t.leadsPagos, a.leadsPagos, true),
+        outras > 0 ? '+ ' + fmtInt(outras) + ' de outras origens (total ' + fmtInt(t.leads) + ')' : 'leads do painel vindos de campanhas com gasto') +
+      card('#4338ca', '#e0e7ff', ICO.cpl, 'Custo por lead', fmtBRLouTraco(cpl), deltaHtml(cpl, cplA, false),
+        'com cobertura: ' + fmtBRLouTraco(cplCob)) +
+      card('#15803d', '#dcfce7', ICO.cob, 'Com cobertura', fmtInt(t.cobPagos), deltaHtml(t.cobPagos, a.cobPagos, true),
+        fmtPct(pctCob) + ' dos leads das campanhas');
+    const alc = campanhasDados && campanhasDados.alcance_total;
+    const mini = (rot, v) => `<div class="mini-kpi"><div class="kpi-label">${rot}</div><div class="v mt-0.5">${v}</div></div>`;
+    qs('#camp-mini').innerHTML =
+      mini('Impressões', temGasto ? fmtInt(t.imp) : '—') +
+      mini('Cliques no link', temGasto ? fmtInt(t.cli) : '—') +
+      mini('CTR', fmtPct(divSeguro(t.cli, t.imp))) +
+      mini('CPC', fmtBRLouTraco(temGasto ? divSeguro(t.gasto, t.cli) : null)) +
+      mini('CPM', fmtBRLouTraco(temGasto ? divSeguro(t.gasto * 1000, t.imp) : null)) +
+      (alc && alc.alcance ? mini('Alcance · frequência', fmtInt(alc.alcance) + ' · ' + fmtDec(alc.frequencia)) : '') +
+      mini('Vendas', fmtInt(t.vendasPagas) + ' <span class="text-xs font-normal text-[color:var(--muted)]">' + fmtBRL(t.receitaPaga) + '</span>') +
+      mini('ROAS', fmtRoas(temGasto ? divSeguro(t.receitaPaga, t.gasto) : null));
+  }
+
+  // ---- Placar por diretor: farol pelo custo por lead x média do período ----
+  function renderPlacar() {
+    const G = diretoresAgrupados().filter(g => g.nome !== 'Fora da área' && (g.gasto > 0 || g.leads > 0));
+    const gastoT = G.reduce((x, g) => x + g.gasto, 0);
+    const comCpl = G.filter(g => g.gasto > 0 && g.leads > 0);
+    const media = divSeguro(comCpl.reduce((x, g) => x + g.gasto, 0), comCpl.reduce((x, g) => x + g.leads, 0));
+    qs('#camp-placar-sub').textContent = 'Farol pelo custo por lead em relação à média do período' + (media ? ' (' + fmtBRL(media) + ').' : '.');
+    const rotReg = r => REG_PT[r] || (r === 'sem' ? 'Sem regional no nome' : r);
+    qs('#camp-placar').innerHTML = G.length ? G.map(g => {
+      const cpl = divSeguro(g.gasto, g.leads);
+      let farol;
+      if (!g.gasto) farol = ['farol-cinza', 'sem investimento'];
+      else if (!g.leads) farol = ['farol-vermelho', 'gasto sem lead'];
+      else if (!media || cpl <= media) farol = ['farol-verde', 'dentro da média'];
+      else if (cpl <= media * 1.3) farol = ['farol-amarelo', Math.round((cpl / media - 1) * 100) + '% acima da média'];
+      else farol = ['farol-vermelho', Math.round((cpl / media - 1) * 100) + '% acima da média'];
+      const parte = divSeguro(g.gasto, gastoT) || 0;
+      const regs = g.regionais.map(r => rotReg(r.regional)).join(' + ');
+      return `<div class="card p-5">
+        <div class="flex items-start justify-between gap-2">
+          <div><div class="font-semibold">${escapeHtml(g.nome)}</div><div class="text-xs text-[color:var(--muted)]">${escapeHtml(regs)}</div></div>
+          <span class="farol ${farol[0]}">${farol[1]}</span>
+        </div>
+        <div class="mt-3 flex items-baseline gap-2"><span class="hero-valor" style="font-size:1.6rem">${g.gasto ? fmtBRLouTraco(cpl) : '—'}</span><span class="text-xs text-[color:var(--muted)]">por lead</span></div>
+        <div class="mt-3 space-y-1.5 text-sm num">
+          <div class="flex justify-between gap-2"><span class="text-[color:var(--dim)]">Investido</span><span class="font-semibold">${g.gasto ? fmtBRL(g.gasto) : '—'}</span></div>
+          <div class="flex justify-between gap-2"><span class="text-[color:var(--dim)]">Leads</span><span class="font-semibold">${fmtInt(g.leads)}</span></div>
+          <div class="flex justify-between gap-2"><span class="text-[color:var(--dim)]">Com cobertura</span><span class="font-semibold accent-green">${fmtInt(g.com_cobertura)} <span class="text-xs font-normal text-[color:var(--muted)]">(${fmtPct(divSeguro(g.com_cobertura, g.leads))})</span></span></div>
+        </div>
+        <div class="mt-3"><div class="barra"><span style="width:${Math.round(parte * 100)}%"></span></div>
+          <div class="text-[11px] text-[color:var(--muted)] mt-1">${fmtPct(parte)} do investimento</div></div>
+      </div>`;
+    }).join('') : '<div class="text-sm text-[color:var(--muted)]">Sem investimento nem leads de campanha neste período.</div>';
+  }
+
+  // ---- Por diretor ----
+  // Junta as regionais de cada diretor (DIRETORES em config/regionais.js: Alex tem
+  // R2 e Curitiba). Campanha sem regional no nome fica em "Campanhas gerais".
+  let campanhasDados = null;
+  let chartCampDiretor = null, chartCampCpl = null, chartCampEvol = null;
+  let modoEvolucao = 'dia';
+  const REG_ORDEM = ['r1', 'r2', 'r3', 'curitiba', 'sem', 'fora'];
+  function diretoresAgrupados() {
+    const d = campanhasDados || {};
+    const nomes = d.diretores || {};
+    const grupos = new Map();
+    (d.por_regional || []).slice().sort((a, b) => REG_ORDEM.indexOf(a.regional) - REG_ORDEM.indexOf(b.regional)).forEach(r => {
+      const nome = nomes[r.regional] || (r.regional === 'sem' ? 'Campanhas gerais' : 'Fora da área');
+      const g = grupos.get(nome) || { nome, regionais: [], gasto: 0, impressoes: 0, cliques: 0, leads: 0, com_cobertura: 0, vendas: 0, receita: 0, leads_cep: 0 };
+      g.regionais.push(r);
+      ['gasto', 'impressoes', 'cliques', 'leads', 'com_cobertura', 'vendas', 'receita', 'leads_cep'].forEach(c => { g[c] += r[c] || 0; });
+      grupos.set(nome, g);
+    });
+    return [...grupos.values()];
+  }
+  function renderDiretores() {
+    const G = diretoresAgrupados();
+    const comDiretor = G.filter(g => g.nome !== 'Campanhas gerais' && g.nome !== 'Fora da área');
+    const eixo = { font: { size: 10, family: 'Inter' } };
+    // Investimento x leads (dois eixos)
+    if (chartCampDiretor) chartCampDiretor.destroy();
+    chartCampDiretor = new Chart(qs('#chart-camp-diretor').getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: comDiretor.map(g => g.nome),
+        datasets: [
+          { label: 'Investimento (R$)', data: comDiretor.map(g => g.gasto), backgroundColor: '#f7922d', borderRadius: 6, yAxisID: 'y' },
+          { label: 'Leads', data: comDiretor.map(g => g.leads), backgroundColor: '#04478f', borderRadius: 6, yAxisID: 'y1' },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, layout: { padding: { left: 6 } },
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 11, family: 'Inter' }, usePointStyle: true, pointStyle: 'circle' } },
+          tooltip: { callbacks: { label: c => c.dataset.yAxisID === 'y' ? ' Investimento: ' + fmtBRL(c.raw) : ' Leads: ' + fmtInt(c.raw) } },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: eixo },
+          y: { beginAtZero: true, position: 'left', grid: { color: '#f1f1f3' }, ticks: { ...eixo, callback: v => 'R$ ' + fmtInt(v) } },
+          y1: { beginAtZero: true, position: 'right', grid: { display: false }, ticks: { ...eixo, precision: 0 } },
+        },
+      },
+    });
+    // Custo por lead (barras horizontais)
+    if (chartCampCpl) chartCampCpl.destroy();
+    chartCampCpl = new Chart(qs('#chart-camp-cpl').getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: comDiretor.map(g => g.nome),
+        datasets: [
+          { label: 'Custo por lead', data: comDiretor.map(g => divSeguro(g.gasto, g.leads)), backgroundColor: '#0a5bb0', borderRadius: 6 },
+          { label: 'Custo por lead c/ cobertura', data: comDiretor.map(g => divSeguro(g.gasto, g.com_cobertura)), backgroundColor: '#15803d', borderRadius: 6 },
+        ],
+      },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false, layout: { padding: { left: 4 } },
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 11, family: 'Inter' }, usePointStyle: true, pointStyle: 'circle' } },
+          tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + fmtBRLouTraco(c.raw) } },
+        },
+        scales: {
+          x: { beginAtZero: true, grid: { color: '#f1f1f3' }, ticks: { ...eixo, callback: v => 'R$ ' + fmtInt(v) } },
+          y: { grid: { display: false }, ticks: { ...eixo, padding: 6 }, afterFit: e => { e.width = Math.max(e.width, 72); } },
+        },
+      },
+    });
+    // Tabela: uma linha por diretor + uma por regional quando ele tem mais de uma
+    const linhaDir = (rot, reg, x, destaque) => {
+      const cpl = divSeguro(x.gasto, x.leads), cplc = divSeguro(x.gasto, x.com_cobertura);
+      return `<tr class="border-b border-[color:var(--border)] ${destaque ? 'font-semibold' : 'text-[color:var(--dim)]'}">
+        <td class="py-2 pr-4 font-sans">${rot}</td><td class="py-2 pr-4 font-sans">${reg}</td>
+        <td class="py-2 pr-4 text-right">${x.gasto ? fmtBRL(x.gasto) : '—'}</td>
+        <td class="py-2 pr-4 text-right">${fmtInt(x.leads)}</td>
+        <td class="py-2 pr-4 text-right accent-green">${fmtInt(x.com_cobertura)}</td>
+        <td class="py-2 pr-4 text-right">${x.gasto ? fmtBRLouTraco(cpl) : '—'}</td>
+        <td class="py-2 pr-4 text-right">${x.gasto ? fmtBRLouTraco(cplc) : '—'}</td>
+        <td class="py-2 pr-4 text-right">${fmtInt(x.vendas)}</td>
+        <td class="py-2 pr-4 text-right">${fmtBRL(x.receita)}</td>
+        <td class="py-2 text-right">${fmtInt(x.leads_cep)}</td>
+      </tr>`;
+    };
+    const rotReg = r => REG_PT[r] || (r === 'sem' ? 'Sem regional no nome' : r);
+    qs('#camp-dir-tbody').innerHTML = G.map(g => {
+      const regs = g.regionais.map(r => rotReg(r.regional)).join(' + ');
+      let html = linhaDir(escapeHtml(g.nome), escapeHtml(regs), g, true);
+      if (g.regionais.length > 1) html += g.regionais.map(r => linhaDir('', '↳ ' + escapeHtml(rotReg(r.regional)), r, false)).join('');
+      return html;
+    }).join('') || '<tr><td colspan="10" class="py-6 text-center text-[color:var(--muted)]">Sem dados neste período.</td></tr>';
+  }
+
+  // ---- Cidades: ranking e alertas ----
+  // Alerta (regra combinada com o usuário): custo por lead (gasto Meta + Google ÷
+  // leads vindos de anúncio) 30% acima da média do período, ou R$ 50 ou mais gastos
+  // sem nenhum lead de anúncio. Média ponderada: gasto total ÷ leads dessas cidades.
+  const ALERTA_ACIMA = 1.3, ALERTA_GASTO_SEM_LEAD = 50;
+  let filtroDiretorCamp = '';
+  function cidadesFiltradas() {
+    const nomes = (campanhasDados && campanhasDados.diretores) || {};
+    return ((campanhasDados && campanhasDados.cidades) || []).filter(c => !filtroDiretorCamp || nomes[c.regional] === filtroDiretorCamp);
+  }
+  function alertaCidade(c, media) {
+    if (c.chave === 'sem-cidade') return null;
+    if (c.gasto >= ALERTA_GASTO_SEM_LEAD && c.leads_anuncio === 0) return { grave: true, texto: fmtBRL(c.gasto) + ' gastos sem nenhum lead dos anúncios' };
+    const cpl = divSeguro(c.gasto, c.leads_anuncio);
+    if (cpl != null && media && cpl > media * ALERTA_ACIMA) return { grave: false, texto: 'Custo por lead ' + fmtBRL(cpl) + ', ' + Math.round((cpl / media - 1) * 100) + '% acima da média (' + fmtBRL(media) + ')' };
+    return null;
+  }
+  function renderCidadesCampanha() {
+    const nomes = (campanhasDados && campanhasDados.diretores) || {};
+    const sel = qs('#camp-diretor-filtro');
+    const unicos = [...new Set(Object.values(nomes))];
+    if (sel.options.length !== unicos.length + 1) {
+      sel.innerHTML = '<option value="">Todos</option>' + unicos.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      sel.value = filtroDiretorCamp;
+    }
+    const C = cidadesFiltradas();
+    const comGasto = C.filter(c => c.gasto > 0 && c.chave !== 'sem-cidade');
+    const gastoT = comGasto.reduce((s, c) => s + c.gasto, 0);
+    const leadsT = comGasto.reduce((s, c) => s + c.leads_anuncio, 0);
+    const media = divSeguro(gastoT, leadsT);
+    // Alertas: os graves (gasto sem lead) primeiro, depois o maior custo por lead
+    const alertas = C.map(c => ({ c, a: alertaCidade(c, media) })).filter(x => x.a)
+      .sort((x, y) => (y.a.grave - x.a.grave) || ((divSeguro(y.c.gasto, y.c.leads_anuncio) || 1e9) - (divSeguro(x.c.gasto, x.c.leads_anuncio) || 1e9)));
+    const MAX_ALERTAS = 6;
+    const maisBtn = qs('#camp-alertas-mais');
+    maisBtn.classList.toggle('hidden', alertas.length <= MAX_ALERTAS);
+    maisBtn.textContent = alertasTodos ? 'Mostrar só os 6 piores' : 'Ver todos os ' + alertas.length + ' alertas';
+    const graves = alertas.filter(x => x.a.grave).length;
+    qs('#camp-alertas-sec .sec-title').innerHTML = 'Alertas de performance por cidade' + (alertas.length
+      ? ' <span class="farol farol-vermelho ml-2 align-middle">' + graves + ' sem lead</span> <span class="farol farol-amarelo align-middle">' + (alertas.length - graves) + ' custo alto</span>'
+      : ' <span class="farol farol-verde ml-2 align-middle">nenhum alerta</span>');
+    qs('#camp-alertas').innerHTML = alertas.length
+      ? (alertasTodos ? alertas : alertas.slice(0, MAX_ALERTAS)).map(({ c, a }) => `<div class="border rounded-xl px-4 py-3 ${a.grave ? 'border-[color:var(--accent-red)] bg-[#fef2f2]' : 'border-[color:var(--accent-orange)] bg-[#fff7ed]'}">
+          <div class="font-semibold text-sm">${escapeHtml(c.cidade)}${c.uf ? ' <span class="text-[color:var(--muted)] font-normal">/ ' + escapeHtml(c.uf) + '</span>' : ''}</div>
+          <div class="text-xs mt-1 ${a.grave ? 'accent-red' : 'accent-orange'}">${escapeHtml(a.texto)}</div>
+          <div class="text-xs text-[color:var(--muted)] mt-1">Investimento ${fmtBRL(c.gasto)} · ${fmtInt(c.leads_anuncio)} lead${c.leads_anuncio === 1 ? '' : 's'} dos anúncios · ${fmtInt(c.cobertura_anuncio)} com cobertura</div>
+        </div>`).join('')
+      : '<div class="text-sm text-[color:var(--muted)]">Nenhuma cidade em alerta neste período' + (media ? ' (custo médio por lead ' + fmtBRL(media) + ').' : '.') + '</div>';
+    // Ranking
+    qs('#camp-cid-tbody').innerHTML = C.length ? C.map(c => {
+      const a = alertaCidade(c, media);
+      const cpl = divSeguro(c.gasto, c.leads_anuncio), cplc = divSeguro(c.gasto, c.cobertura_anuncio);
+      const dir = nomes[c.regional] || (c.regional === 'fora' ? 'Fora da área' : '—');
+      const dica = c.conjuntos && c.conjuntos.length ? ' title="Conjuntos: ' + escapeHtml(c.conjuntos.join(', ')) + '"' : '';
+      return `<tr class="border-b border-[color:var(--border)] ${a ? (a.grave ? 'bg-[#fef2f2]' : 'bg-[#fff7ed]') : ''}"${dica}>
+        <td class="py-2 pr-4 font-sans">${escapeHtml(c.cidade)}${c.uf ? ' <span class="text-[color:var(--muted)]">/ ' + escapeHtml(c.uf) + '</span>' : ''}${a ? ' <span class="text-[11px] font-semibold ' + (a.grave ? 'accent-red' : 'accent-orange') + '">● alerta</span>' : ''}</td>
+        <td class="py-2 pr-4 font-sans text-[color:var(--dim)]">${escapeHtml(dir)}</td>
+        <td class="py-2 pr-4 text-right"${c.gasto_google ? ' title="Meta ' + fmtBRL(c.gasto_meta) + ' · Google ' + fmtBRL(c.gasto_google) + '"' : ''}>${c.gasto ? fmtBRL(c.gasto) : '—'}${c.gasto_google ? ' <span class="text-[10px] text-[color:var(--muted)]">M+G</span>' : ''}</td>
+        <td class="py-2 pr-4 text-right">${c.impressoes ? fmtInt(c.impressoes) : '—'}</td>
+        <td class="py-2 pr-4 text-right">${c.cliques ? fmtInt(c.cliques) : '—'}</td>
+        <td class="py-2 pr-4 text-right font-semibold">${fmtInt(c.leads_anuncio)}</td>
+        <td class="py-2 pr-4 text-right accent-green">${fmtInt(c.cobertura_anuncio)}</td>
+        <td class="py-2 pr-4 text-right">${c.gasto ? fmtBRLouTraco(cpl) : '—'}</td>
+        <td class="py-2 pr-4 text-right">${c.gasto ? fmtBRLouTraco(cplc) : '—'}</td>
+        <td class="py-2 pr-4 text-right">${fmtInt(c.leads)}</td>
+        <td class="py-2 pr-4 text-right">${fmtInt(c.vendas)}</td>
+        <td class="py-2 text-right">${fmtBRL(c.receita)}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="12" class="py-6 text-center text-[color:var(--muted)]">Sem gasto por conjunto nem leads neste período.</td></tr>';
+  }
+  let alertasTodos = false;
+  qs('#camp-alertas-mais').addEventListener('click', () => { alertasTodos = !alertasTodos; renderCidadesCampanha(); });
+  qs('#camp-diretor-filtro').addEventListener('change', e => { filtroDiretorCamp = e.target.value; renderCidadesCampanha(); });
+
+  // ---- Evolução (diário ou semanal) ----
+  function serieEvolucao() {
+    const dias = (campanhasDados && campanhasDados.diario) || [];
+    if (modoEvolucao === 'dia') return dias.map(x => ({ ...x, rotulo: x.data.slice(8, 10) + '/' + x.data.slice(5, 7), titulo: x.data.split('-').reverse().join('/') }));
+    // Semana começando na segunda-feira
+    const m = new Map();
+    dias.forEach(x => {
+      const d = new Date(x.data + 'T00:00:00Z');
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      const k = d.toISOString().slice(0, 10);
+      const s = m.get(k) || { data: k, gasto: 0, leads: 0, com_cobertura: 0 };
+      s.gasto += x.gasto; s.leads += x.leads; s.com_cobertura += x.com_cobertura;
+      m.set(k, s);
+    });
+    return [...m.values()].map(x => ({ ...x, rotulo: 'sem ' + x.data.slice(8, 10) + '/' + x.data.slice(5, 7), titulo: 'Semana de ' + x.data.split('-').reverse().join('/') }));
+  }
+  function renderEvolucao() {
+    const S = serieEvolucao();
+    const eixo = { font: { size: 10, family: 'Inter' } };
+    if (chartCampEvol) chartCampEvol.destroy();
+    chartCampEvol = new Chart(qs('#chart-camp-evol').getContext('2d'), {
+      data: {
+        labels: S.map(x => x.rotulo),
+        datasets: [
+          { type: 'bar', label: 'Investimento (R$)', data: S.map(x => x.gasto), backgroundColor: 'rgba(247,146,45,.55)', borderRadius: 4, yAxisID: 'y', order: 2 },
+          { type: 'line', label: 'Leads', data: S.map(x => x.leads), borderColor: '#04478f', backgroundColor: 'rgba(4,71,143,.10)', borderWidth: 2, tension: 0.3, pointRadius: S.length > 45 ? 0 : 3, yAxisID: 'y1', order: 1 },
+          { type: 'line', label: 'Com cobertura', data: S.map(x => x.com_cobertura), borderColor: '#15803d', borderWidth: 2, borderDash: [5, 4], tension: 0.3, pointRadius: S.length > 45 ? 0 : 2, yAxisID: 'y1', order: 0 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, layout: { padding: { left: 6 } },
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 11, family: 'Inter' }, usePointStyle: true, pointStyle: 'circle' } },
+          tooltip: { callbacks: {
+            title: it => (S[it[0].dataIndex] || {}).titulo || '',
+            label: c => c.dataset.yAxisID === 'y' ? ' Investimento: ' + fmtBRL(c.raw) : ' ' + c.dataset.label + ': ' + fmtInt(c.raw),
+            footer: it => { const x = S[it[0].dataIndex]; return x && x.gasto && x.leads ? 'Custo por lead: ' + fmtBRL(x.gasto / x.leads) : ''; },
+          } },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { ...eixo, maxRotation: 0, autoSkipPadding: 12 } },
+          y: { beginAtZero: true, position: 'left', grid: { color: '#f1f1f3' }, ticks: { ...eixo, callback: v => 'R$ ' + fmtInt(v) } },
+          y1: { beginAtZero: true, position: 'right', grid: { display: false }, ticks: { ...eixo, precision: 0 } },
+        },
+      },
+    });
+  }
+  qsa('#camp-visao .range-btn').forEach(b => b.addEventListener('click', () => {
+    campPlataforma = b.getAttribute('data-plataforma') || '';
+    qsa('#camp-visao .range-btn').forEach(x => x.classList.toggle('active', x === b));
+    loadCampanhas();
+  }));
+  qsa('#camp-evol-modo .range-btn').forEach(b => b.addEventListener('click', () => {
+    modoEvolucao = b.dataset.modo;
+    qsa('#camp-evol-modo .range-btn').forEach(x => x.classList.toggle('active', x === b));
+    renderEvolucao();
+  }));
+
+  qs('#camp-atualizar').addEventListener('click', () => loadCampanhas(true));
+  qs('#camp-csv').addEventListener('click', () => {
+    const cab = ['Campanha', 'Plataforma', 'Impressões', 'Cliques no link', 'CTR', 'Alcance', 'Frequência', 'CPM (R$)', 'Gasto (US$)', 'Gasto (R$)', 'Leads', 'Com cobertura', 'Custo por lead (R$)', 'Custo por lead com cobertura (R$)', 'Vendas', 'Receita (R$)', 'ROAS'];
+    const num = v => (v == null ? '' : String(Math.round(v * 100) / 100).replace('.', ','));
+    const linhas = [cab.map(csvCell).join(';')].concat(campanhasLinhas.map(l => {
+      const m = metricas(l);
+      return [l.campanha, l.plataforma, l.tem_custo ? l.impressoes : '', l.tem_custo ? l.cliques : '', m.ctr == null ? '' : num(m.ctr * 100) + '%',
+        l.alcance || '', l.frequencia ? num(l.frequencia) : '', l.tem_custo ? num(divSeguro(l.gasto * 1000, l.impressoes)) : '',
+        l.gasto_usd ? num(l.gasto_usd) : '', l.tem_custo ? num(l.gasto) : '', l.leads, l.com_cobertura, num(m.cpl), num(m.cplCob), l.vendas, num(l.receita), num(m.roas)].map(csvCell).join(';');
+    }));
+    const p = currentRange.from && currentRange.to ? currentRange.from + '_a_' + currentRange.to : 'ultimos-' + currentRange.days + '-dias';
+    baixarCsv('\uFEFF' + linhas.join('\r\n'), 'campanhas-' + (campPlataforma || 'geral') + '-' + p + '.csv');
+  });
 
   // -------- Rodízio de leads (pausa) --------
   async function loadRodizio() {
@@ -1672,9 +2339,11 @@
   };
 
   function montarCsv(rows) {
-    const linhas = [CSV_COLS.map(([h]) => csvCell(h)).join(';')];
+    // Session ID é dado técnico: só na planilha do administrador.
+    const cols = CSV_COLS.filter(([h]) => h !== 'Session ID' || perfil.role === 'admin');
+    const linhas = [cols.map(([h]) => csvCell(h)).join(';')];
     rows.forEach(l => {
-      linhas.push(CSV_COLS.map(([, get]) => csvCell(get(l))).join(';'));
+      linhas.push(cols.map(([, get]) => csvCell(get(l))).join(';'));
     });
     // ﻿ = BOM UTF-8: sem ele o Excel pt-BR quebra os acentos.
     return '﻿' + linhas.join('\r\n');
@@ -1986,11 +2655,13 @@
       loadFunnel(range),
       loadLeadUtms(range),
       loadLeadJourneys(range),
-      // Rastreamento (saúde do pixel) é só de administrador e marketing.
+      // Rastreamento (saúde do pixel) é técnico: só o administrador.
       perfil.ve_rastreamento ? loadHealth() : null,
       loadRodizio(),
     ]);
     marcarAtualizado(await lerVersao());
+    campanhasPeriodo = null; // dados de campanha do período antigo
+    if (!qs('#tab-campanhas').classList.contains('hidden')) loadCampanhas();
   }
 
   // -------- Atualização automática --------
@@ -2057,12 +2728,13 @@
   // ATENÇÃO: o Chart.js mede o canvas no momento de criar. Se o gráfico nasceu
   // dentro de uma aba escondida (display:none), ele fica com tamanho zero e
   // aparece achatado. Por isso todo gráfico é redimensionado ao exibir a aba.
-  const TABS = ['leads', 'indicadores', 'rastreamento'];
+  const TABS = ['leads', 'indicadores', 'campanhas', 'rastreamento'];
 
   function mostrarTab(nome) {
     if (!TABS.includes(nome)) nome = 'leads';
     if (nome === 'rastreamento' && !perfil.ve_rastreamento) nome = 'leads';
     if (nome === 'indicadores' && painelSemIndicadores()) nome = 'leads';
+    if (nome === 'campanhas' && !perfil.ve_campanhas) nome = 'leads';
     TABS.forEach(t => {
       qs('#tab-' + t).classList.toggle('hidden', t !== nome);
     });
@@ -2076,6 +2748,8 @@
     qs('#tab-' + nome).classList.add('fade-in');
     try { sessionStorage.setItem('dashTab', nome); } catch (_) {}
     if (nome === 'indicadores') redimensionarGraficos();
+    if (nome === 'campanhas' && campanhasPeriodo !== campChave()) loadCampanhas();
+    else if (nome === 'campanhas') [chartCampDiretor, chartCampCpl, chartCampEvol].forEach(c => { if (c) c.resize(); });
   }
 
   function redimensionarGraficos() {
@@ -2096,6 +2770,28 @@
       qs('#range-custom').classList.add('hidden');
       qs('#range-custom-btn').setAttribute('aria-expanded', 'false');
       loadAll({ days: parseInt(btn.getAttribute('data-days'), 10) });
+    });
+  });
+
+  // Atalhos de mês (calendário): "Este mês" = dia 1º até hoje; "Mês passado" =
+  // do dia 1º ao último dia. Usam from/to, como o período personalizado.
+  qsa('#range-picker .range-btn[data-mes]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const hoje = new Date();
+      let ini, fim;
+      if (btn.getAttribute('data-mes') === 'anterior') {
+        ini = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+        fim = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
+      } else {
+        ini = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+        fim = hoje;
+      }
+      qsa('#range-picker .range-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      qs('#range-custom-btn').textContent = 'Período…';
+      qs('#range-custom').classList.add('hidden');
+      qs('#range-custom-btn').setAttribute('aria-expanded', 'false');
+      loadAll({ from: isoDay(ini), to: isoDay(fim) });
     });
   });
 

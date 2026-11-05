@@ -4233,15 +4233,15 @@
 
     // Caminho → lead_type do evento Lead (Meta/GA4).
     var LEAD_TYPE = { hot: 'qualificado', warm: 'negociacao', cold: 'inviabilidade', manual: 'manual', pendente: 'pendente' };
-    // Só estes caminhos contam como conversão (Lead no Meta + conversão no Google
-    // Ads): os anúncios aprendem a trazer quem a Mottanet atende.
+    // Caminhos com cobertura (vão para o WhatsApp da atendente e contam como
+    // conversão no Google Ads).
     var VIAVEIS = { hot: 1, warm: 1, manual: 1 };
-    // Uma conversão por visita: "verificar outro endereço" não conta de novo.
-    var conversaoEnviada = false, naoViavelEnviado = false;
+    // Um envio de cada por visita: "verificar outro endereço" não conta de novo.
+    var conversaoEnviada = false, googleEnviado = false, naoViavelEnviado = false;
 
     // Registra o resultado: jornada interna (/funnel, completa a linha gravada no
-    // clique) e, se viável, o evento padrão `Lead` (pixel + CAPI) + conversão do
-    // Google Ads. Tudo com keepalive, então sobrevive à ida pro WhatsApp logo depois.
+    // clique), o evento padrão `Lead` (pixel + CAPI, para todo lead) e, se viável, a
+    // conversão do Google Ads. Tudo com keepalive, então sobrevive à ida pro WhatsApp.
     function registrarLead(r) {
       var patch = funnelResultado(r.viab === 'pendente' ? 'manual' : r.viab, r.dist);
       patch.step = 'lead';
@@ -4261,16 +4261,16 @@
       // Endereço do CEP vai junto (cidade/UF/CEP): mais dados para o Meta e o
       // Google reconhecerem a pessoa. O /tracker normaliza e faz o hash.
       var ud = { fn: nm.fn, ln: nm.ln, ph: R.tel, em: R.email, ct: R.cidade || '', st: R.uf || '', zp: R.cep || '' };
+      // Meta: TODO lead vira `Lead` (decisão da empresa em 05/11/2026: volume para
+      // as campanhas), com ou sem cobertura. `lead_type` (qualificado/negociacao/
+      // inviabilidade/manual/pendente) segue junto para separar no Gerenciador.
+      if (!conversaoEnviada) { conversaoEnviada = true; fireLead(ud, cd); }
       if (VIAVEIS[r.viab]) {
-        if (conversaoEnviada) return;
-        conversaoEnviada = true;
-        fireLead(ud, cd);
-        fireGoogleAdsLead(ud);
-      } else {
-        // Sem cobertura ou cidade não identificada: evento próprio no Meta/GA4 (não é
-        // `Lead`, então não treina os anúncios a buscar quem não atendemos) e
-        // nenhuma conversão no Google Ads.
-        if (naoViavelEnviado || conversaoEnviada) return;
+        // Google Ads continua contando só quem tem cobertura.
+        if (!googleEnviado) { googleEnviado = true; fireGoogleAdsLead(ud); }
+      } else if (!naoViavelEnviado) {
+        // Sem cobertura: além do Lead, o evento próprio continua indo, para a
+        // conversão personalizada "Lead Sem Cobertura" seguir mostrando quantos são.
         naoViavelEnviado = true;
         fireEvent('LeadNaoViavel', ud, cd);
       }

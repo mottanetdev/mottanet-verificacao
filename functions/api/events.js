@@ -22,9 +22,9 @@ export async function onRequestGet(context) {
     'Content-Type': 'application/json',
   };
 
-  // Saúde do pixel/Meta: só administrador e marketing (não é dado por atendente).
+  // Saúde do pixel/Meta: informação técnica, só o administrador.
   const url = new URL(request.url);
-  const { erro } = exigir(env, url.searchParams.get('key'), { veTudo: true });
+  const { erro } = exigir(env, url.searchParams.get('key'), { soAdmin: true });
   if (erro) return erro;
 
   const { since, until } = resolveRange(url, env);

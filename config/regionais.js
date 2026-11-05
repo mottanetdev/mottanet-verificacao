@@ -32,6 +32,28 @@ export const RODIZIOS = {
   r2: [2, 3],
 };
 
+// Diretor responsável por cada regional (relatório de investimento da aba
+// Campanhas). Um diretor pode ter mais de uma regional.
+export const DIRETORES = {
+  r1: 'Gustavo',
+  r2: 'Alex',
+  r3: 'Eduarda',
+  curitiba: 'Alex',
+};
+
+// Regional de uma campanha pelo NOME (padrão das campanhas: "RG1 - GUSTAVO /
+// NOVEMBRO", "RG2 - ALEX / ...", "RG3 - EDUARDA / ...", "CURITIBA / ...").
+// Devolve 'r1' | 'r2' | 'r3' | 'curitiba' ou null (campanha sem regional no
+// nome, ex.: "regionais-pmax", que cobre várias).
+export function regionalDaCampanha(nome) {
+  const n = norm(nome);
+  if (!n) return null;
+  const rg = n.match(/(?:^|\s)rg\s?([123])(?:\s|$)/) || n.match(/(?:^|\s)r([123])(?:\s|$)/);
+  if (rg) return 'r' + rg[1];
+  if (/(?:^|\s)curitiba(?:\s|$)/.test(n)) return 'curitiba';
+  return null;
+}
+
 // atendente -> UF -> cidades
 const CIDADES = {
   1: {
@@ -70,6 +92,13 @@ const ALIASES = {
     'dr ulysses': 'Doutor Ulysses',
     'dr. ulysses': 'Doutor Ulysses',
     'ouro verde': 'Ouro Verde do Oeste',
+    // abreviações comuns em nomes de conjuntos de anúncios
+    'sto antonio da platina': 'Santo Antônio da Platina',
+    'sto antonio': 'Santo Antônio da Platina',
+    'santo antonio': 'Santo Antônio da Platina',
+    'telemaco': 'Telêmaco Borba',
+    'sao jose boa vista': 'São José da Boa Vista',
+    's jose da boa vista': 'São José da Boa Vista',
   },
 };
 
@@ -125,6 +154,20 @@ export function chaveCidade(cidade, uf) {
   const o = cidadeOficial(cidade, uf);
   if (o) return o.uf + '|' + norm(o.cidade);
   return String(uf || '').trim().toUpperCase() + '|' + norm(cidade);
+}
+
+// Cidade de um conjunto de anúncios pelo NOME ("TATUÍ 25-55", "Pila do Sul -
+// aberto", "SALTO DO ITARARE"): procura o nome de uma cidade atendida (ou apelido)
+// como palavras inteiras dentro do nome e fica com o MAIS LONGO, para "Salto do
+// Itararé" não virar "Itararé". Devolve { cidade, uf } oficiais ou null.
+const NOMES_CIDADE = [...OFICIAL.entries()]
+  .map(([k, v]) => ({ chave: k.split('|')[1], ...v }))
+  .sort((a, b) => b.chave.length - a.chave.length);
+export function cidadeDoConjunto(nome) {
+  const n = ' ' + norm(nome) + ' ';
+  if (n.trim() === '') return null;
+  const achada = NOMES_CIDADE.find(c => n.includes(' ' + c.chave + ' '));
+  return achada ? { cidade: achada.cidade, uf: achada.uf } : null;
 }
 
 // Todas as cidades atendidas, com regional e atendente (para mostrar também as

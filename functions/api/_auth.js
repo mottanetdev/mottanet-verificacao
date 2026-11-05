@@ -5,12 +5,16 @@
 //   admin      — a DASH_KEY de sempre, só do administrador (Vitor). Vê e faz
 //                tudo, inclusive apagar lead.
 //   marketing  — vê a operação inteira (todas as regionais e atendentes,
-//                comparativo, Rastreamento) e edita status/valor; NÃO apaga.
+//                comparativo) e edita status/valor; NÃO apaga.
+//                É o painel da supervisora das atendentes: SEM a aba Campanhas.
+//   gestao     — painel completo de gestão (diretoria): tudo do marketing MAIS a
+//                aba Campanhas (investimento, custo por lead, diretores). NÃO apaga.
 //   atendente  — vê só os leads atribuídos a ela (atendente 1..5); não apaga.
 //
 // Senhas de marketing e atendentes vêm do secret DASH_KEYS (JSON), no Cloudflare:
 //   {"<senha>": {"role":"atendente","atendente":2,"nome":"Atendente 2"},
-//    "<senha>": {"role":"marketing","nome":"Marketing"}}
+//    "<senha>": {"role":"marketing","nome":"Marketing"},
+//    "<senha>": {"role":"gestao","nome":"Gestão"}}
 // O filtro é SEMPRE aplicado no servidor (escopo()); esconder coisas na tela não
 // protege nada. Cada endpoint de leitura soma o `and` + `binds` do escopo à sua
 // consulta, então um atendente nunca recebe lead de outro.
@@ -20,7 +24,9 @@ import { ATENDENTES, RODIZIOS } from '../../config/regionais.js';
 
 const REGIONAIS_FILTRO = new Set(['curitiba', 'r1', 'r2', 'r3', 'fora']);
 // Perfis que enxergam a operação inteira.
-const VE_TUDO = new Set(['admin', 'marketing']);
+const VE_TUDO = new Set(['admin', 'marketing', 'gestao']);
+// Perfis que veem a aba Campanhas (gasto das plataformas x leads).
+const VE_CAMPANHAS = new Set(['admin', 'gestao']);
 
 function perfisConfigurados(env) {
   const perfis = [];
@@ -31,6 +37,8 @@ function perfisConfigurados(env) {
         if (!key || !p) continue;
         if (p.role === 'marketing') {
           perfis.push({ key, role: 'marketing', nome: p.nome || 'Marketing' });
+        } else if (p.role === 'gestao') {
+          perfis.push({ key, role: 'gestao', nome: p.nome || 'Gestão' });
         } else if (p.role === 'atendente' && ATENDENTES[p.atendente]) {
           // Nome vem de config/regionais.js (fonte única), não do secret.
           perfis.push({ key, role: 'atendente', atendente: Number(p.atendente), nome: ATENDENTES[p.atendente].nome });
@@ -58,10 +66,11 @@ export function autenticar(env, key) {
 // 401 = senha inválida; 403 = senha válida, mas perfil sem permissão.
 //   veTudo  — só admin e marketing (dados da operação inteira, ex.: Rastreamento)
 //   soAdmin — só o administrador (ex.: apagar lead)
-export function exigir(env, key, { veTudo = false, soAdmin = false } = {}) {
+//   veCampanhas — só administrador e gestão (aba Campanhas)
+export function exigir(env, key, { veTudo = false, soAdmin = false, veCampanhas = false } = {}) {
   const perfil = autenticar(env, key);
   if (!perfil) return { erro: resposta({ error: 'Unauthorized' }, 401) };
-  if ((soAdmin && perfil.role !== 'admin') || (veTudo && !VE_TUDO.has(perfil.role))) {
+  if ((soAdmin && perfil.role !== 'admin') || (veTudo && !VE_TUDO.has(perfil.role)) || (veCampanhas && !VE_CAMPANHAS.has(perfil.role))) {
     return { erro: resposta({ error: 'Forbidden' }, 403) };
   }
   return { perfil };
@@ -115,7 +124,9 @@ export function perfilPublico(perfil) {
     nomes_atendentes: Object.fromEntries(atendentes.map(n => [n, ATENDENTES[n].nome])),
     ve_tudo: VE_TUDO.has(perfil.role),
     pode_apagar: perfil.role === 'admin',
-    ve_rastreamento: VE_TUDO.has(perfil.role),
+    // Rastreamento (pixel, ITP, adblock) é técnico: só o administrador.
+    ve_rastreamento: perfil.role === 'admin',
+    ve_campanhas: VE_CAMPANHAS.has(perfil.role),
   };
 }
 

@@ -1,0 +1,16 @@
+{
+  "producao": {
+    "base": "https://mottanet-verificacao.pages.dev",
+    "gestao": "SENHA_DA_GESTAO",
+    "marketing": "SENHA_DO_MARKETING",
+    "atendentes": { "1": "SENHA_AMANDA", "2": "SENHA_TAIANE", "3": "SENHA_FERNANDA", "4": "SENHA_MARIA", "5": "SENHA_GIOVANNA" },
+    "sync_secret": "SYNC_SECRET_DE_PRODUCAO"
+  },
+  "teste": {
+    "base": "https://mottanet-verificacao-teste.pages.dev",
+    "gestao": "SENHA_DA_GESTAO_TESTE",
+    "marketing": "SENHA_DO_MARKETING_TESTE",
+    "atendentes": { "1": "", "2": "", "3": "", "4": "", "5": "" },
+    "sync_secret": "SYNC_SECRET_DO_TESTE"
+  }
+}

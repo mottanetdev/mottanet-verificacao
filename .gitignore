@@ -4,6 +4,8 @@ wrangler.toml.audit
 .dev.vars
 .env
 .env.*
+# Senhas dos roteiros de auditoria (modelo: scripts/auditoria/chaves.exemplo.json)
+scripts/auditoria/chaves.local.json
 
 # Cloudflare build artifacts
 .wrangler/

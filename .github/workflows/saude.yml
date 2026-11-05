@@ -1,0 +1,46 @@
+# Alerta automático: roda a checagem de saúde do painel (functions/api/saude.js)
+# duas vezes por dia. Se houver qualquer problema, a execução FALHA e o GitHub
+# manda um e-mail para o dono do repositório ("Run failed: Saúde do painel").
+# Os problemas aparecem no resumo da execução (aba Actions do repositório).
+#
+# Precisa do secret do repositório SYNC_SECRET (o mesmo SYNC_SECRET do projeto
+# mottanet-verificacao no Cloudflare): Settings → Secrets and variables → Actions.
+name: Saúde do painel
+
+on:
+  schedule:
+    - cron: '0 12 * * *'   # 09:00 em Brasília
+    - cron: '0 18 * * *'   # 15:00 em Brasília
+  workflow_dispatch: {}     # botão "Run workflow" para rodar na hora
+
+jobs:
+  checar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checar o painel
+        env:
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+        run: |
+          set -u
+          if [ -z "$SYNC_SECRET" ]; then echo "Falta o secret SYNC_SECRET no repositório."; exit 1; fi
+          code=$(curl -s -o saude.json -w '%{http_code}' --max-time 60 \
+            -H "x-sync-secret: $SYNC_SECRET" https://mottanet-verificacao.pages.dev/api/saude || echo 000)
+          if [ "$code" != "200" ]; then
+            echo "### ❌ A checagem não respondeu (HTTP $code) — o site ou o painel pode estar fora do ar." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          {
+            echo "### Saúde do painel — $(jq -r '.verificado_em' saude.json)"
+            if [ "$(jq -r '.ok' saude.json)" = "true" ]; then echo "✅ Tudo certo."; fi
+            jq -r '.problemas[] | (if .nivel == "erro" then "- ❌ " else "- ⚠️ " end) + .texto' saude.json
+            echo ""
+            echo "<details><summary>Resumo</summary>"
+            echo ""
+            echo '```json'
+            jq '.resumo' saude.json
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.problemas[] | "[" + .nivel + "] " + .texto' saude.json
+          [ "$(jq -r '.ok' saude.json)" = "true" ]

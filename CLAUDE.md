@@ -125,6 +125,9 @@ Hop-by-hop debugging bible: `docs/data-flow.md`
 | `api/events.js` | Dashboard: tracking-health stats (ITP recovery, adblock, bot filter, fbp source). |
 | `api/purchases.js` | Dashboard: purchases table with platform delivery status. |
 | `api/sync/meta-ads.js` | `POST /api/sync/meta-ads` — cron-triggered Meta Marketing API pull into `ad_spend`. Gated by `SYNC_SECRET` header. |
+| `api/saude.js` | `GET /api/saude` — health check behind the automatic alert (`.github/workflows/saude.yml`, 09:00/15:00 BRT; failure = GitHub e-mail). `SYNC_SECRET` header or admin key. |
+
+**Audit scripts** live in `scripts/auditoria/` (see its README): read-only cross-screen and data sweeps against production via the panel API, plus the Meta sync simulator. Passwords go in the git-ignored `scripts/auditoria/chaves.local.json`. Run `varredura-telas.mjs` after every production deploy.
 
 ### Schema, config, and static (`migrations/`, `config/`, `dash/`, `examples/`)
 

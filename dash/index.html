@@ -751,6 +751,7 @@
           </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="camp-placar"></div>
+        <div id="camp-placar-nota" class="hidden text-xs text-[color:var(--muted)] mt-2"></div>
       </section>
 
       <!-- Cidades: gasto pelo NOME do conjunto (cidade) x leads pelo CEP -->
@@ -1505,7 +1506,21 @@
 
   // ---- Placar por diretor: farol pelo custo por lead x média do período ----
   function renderPlacar() {
-    const G = diretoresAgrupados().filter(g => g.nome !== 'Fora da área' && (g.gasto > 0 || g.leads > 0));
+    // "Campanhas gerais" (campanha sem diretor no nome) só vira cartão quando tem
+    // gasto; sem gasto, os leads dela (moram fora da área, não caem em nenhum
+    // diretor pelo CEP) aparecem numa linha abaixo do placar, para a soma fechar.
+    const todos = diretoresAgrupados().filter(g => g.nome !== 'Fora da área' && (g.gasto > 0 || g.leads > 0));
+    const geraisSemGasto = todos.find(g => g.nome === 'Campanhas gerais' && !(g.gasto > 0));
+    const G = todos.filter(g => g !== geraisSemGasto);
+    // 3 cartões ocupam a largura toda (sem buraco na 4ª coluna)
+    qs('#camp-placar').classList.toggle('xl:grid-cols-4', G.length >= 4);
+    qs('#camp-placar').classList.toggle('xl:grid-cols-3', G.length < 4);
+    const nota = qs('#camp-placar-nota');
+    if (nota) {
+      const n = geraisSemGasto ? geraisSemGasto.leads : 0;
+      nota.textContent = n ? '+ ' + fmtInt(n) + ' lead' + (n === 1 ? '' : 's') + ' de campanhas sem diretor no nome, de quem mora fora da área atendida (não entram em nenhum diretor).' : '';
+      nota.classList.toggle('hidden', !n);
+    }
     const gastoT = G.reduce((x, g) => x + g.gasto, 0);
     const comCpl = G.filter(g => g.gasto > 0 && g.leads > 0);
     const media = divSeguro(comCpl.reduce((x, g) => x + g.gasto, 0), comCpl.reduce((x, g) => x + g.leads, 0));

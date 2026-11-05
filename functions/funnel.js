@@ -17,7 +17,7 @@
 // vez (decidirRodizio). A resposta devolve { atendente, wa } para a página abrir o
 // WhatsApp DA MESMA pessoa que foi gravada no painel.
 
-import { resolver, ATENDENTES, RODIZIOS } from '../config/regionais.js';
+import { resolver, norm, ATENDENTES, RODIZIOS } from '../config/regionais.js';
 
 const STEPS = new Set(['start', 'uso', 'tipo', 'cep', 'result', 'contact', 'lead']);
 const USOS = new Set(['jogos', 'trabalho', 'streaming', 'geral']);
@@ -72,7 +72,7 @@ export async function onRequestPost(context) {
     const abriu = cleanInt(body.atendente_abriu);
 
     if (reg && reg.rodizio) {
-      const d = await decidirRodizio(env, sessionId, reg.rodizio, leadSubmitted, now, abriu);
+      const d = await decidirRodizio(env, sessionId, reg.rodizio, leadSubmitted, now, abriu, { nome, telefone, email, cep });
       if (d) { atendente = d.atendente; waNumero = d.wa; }
     }
 
@@ -158,8 +158,10 @@ export function onRequestOptions() {
 //     de CEP dentro da regional não consome outra vez). Se a página avisar que abriu
 //     o WhatsApp de outra atendente do grupo (`abriu`), vale a que o cliente falou.
 //   - ainda não é lead (só respondendo o quiz): ninguém, não ocupa a vez.
+//   - o mesmo cliente já virou lead por outro aparelho/navegador (outra sessão):
+//     a atendente dele, sem consumir a vez (ver atendenteDoMesmoCliente).
 //   - virou lead agora: a próxima da vez.
-async function decidirRodizio(env, sessionId, grupo, leadSubmitted, agora, abriu) {
+async function decidirRodizio(env, sessionId, grupo, leadSubmitted, agora, abriu, contato) {
   try {
     const membros = RODIZIOS[grupo];
     const atual = await env.DB.prepare(
@@ -170,6 +172,8 @@ async function decidirRodizio(env, sessionId, grupo, leadSubmitted, agora, abriu
       return { atendente: dona, wa: ATENDENTES[dona].wa };
     }
     if (!leadSubmitted) return { atendente: null, wa: null };
+    const mesma = contato ? await atendenteDoMesmoCliente(env, sessionId, membros, contato, agora) : null;
+    if (mesma) return { atendente: mesma, wa: ATENDENTES[mesma].wa };
     const vez = await proximaDoRodizio(env, grupo, agora);
     if (!vez) return null; // todas pausadas: cai na atendente padrão da cidade
     return { atendente: vez, wa: ATENDENTES[vez].wa };
@@ -177,6 +181,32 @@ async function decidirRodizio(env, sessionId, grupo, leadSubmitted, agora, abriu
     console.error('rodizio:', e.message);
     return null;
   }
+}
+
+// Cliente que preenche de novo por outro aparelho ou navegador (o sistema o vê como
+// outro visitante) não pode cair na outra atendente: casa com um lead do grupo dos
+// últimos 30 dias por telefone (8 últimos dígitos), e-mail, ou nome + CEP (pega quem
+// corrigiu o telefone ou trocou o e-mail no segundo envio). Devolve a atendente ou null.
+const JANELA_MESMO_CLIENTE = 30 * 86400;
+async function atendenteDoMesmoCliente(env, sessionId, membros, contato, agora) {
+  const digitos = v => String(v || '').replace(/\D/g, '');
+  const tel = digitos(contato.telefone).slice(-8);
+  const email = String(contato.email || '').trim().toLowerCase();
+  const cep = digitos(contato.cep);
+  const nome = norm(contato.nome);
+  if (tel.length < 8 && !email && !(nome && cep)) return null;
+  const linhas = (await env.DB.prepare(`
+    SELECT atendente, nome, telefone, email, cep FROM funnel_progress
+     WHERE lead_submitted = 1 AND is_bot = 0 AND created_at > ? AND session_id <> ?
+       AND atendente IN (${membros.map(() => '?').join(',')})
+     ORDER BY created_at DESC LIMIT 1000
+  `).bind(agora - JANELA_MESMO_CLIENTE, sessionId, ...membros).all()).results || [];
+  for (const r of linhas) {
+    if (tel.length === 8 && digitos(r.telefone).slice(-8) === tel) return r.atendente;
+    if (email && String(r.email || '').trim().toLowerCase() === email) return r.atendente;
+    if (nome && cep && norm(r.nome) === nome && digitos(r.cep) === cep) return r.atendente;
+  }
+  return null;
 }
 
 // Escolha e registro da vez numa instrução só: D1 serializa as escritas, então

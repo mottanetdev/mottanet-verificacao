@@ -630,7 +630,7 @@
     <section class="card p-5" id="comparativo-sec">
       <div class="mb-3">
         <div class="sec-title">Comparativo por atendente</div>
-        <div class="text-xs text-[color:var(--muted)]">Visitantes, leads, vendas e receita por regional e atendente no período. Conversão = vendas ÷ leads.</div>
+        <div class="text-xs text-[color:var(--muted)]">Leads, vendas e receita por regional e atendente no período (pela data de chegada do lead). Conversão = vendas ÷ leads.</div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -638,7 +638,6 @@
             <tr>
               <th class="text-left py-2 pr-4">Regional</th>
               <th class="text-left py-2 pr-4">Atendente</th>
-              <th class="text-right py-2 pr-4">Visitantes</th>
               <th class="text-right py-2 pr-4">Leads</th>
               <th class="text-right py-2 pr-4">Vendas</th>
               <th class="text-right py-2 pr-4">Conversão</th>
@@ -646,7 +645,7 @@
             </tr>
           </thead>
           <tbody id="comp-tbody">
-            <tr><td colspan="7" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+            <tr><td colspan="6" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
           </tbody>
         </table>
       </div>
@@ -1969,15 +1968,18 @@
   // Comparativo por regional/atendente (vem de /api/funnel-stats, sem consulta extra).
   function renderComparativo(rows) {
     const tbody = qs('#comp-tbody');
+    // Sem a coluna de visitantes, a linha "Sem regional" (visitantes que não
+    // informaram cidade: nunca têm lead) só teria zeros: sai. Atendentes sempre
+    // aparecem, mesmo com zero no período.
+    rows = rows.filter(r => r.atendente || Number(r.leads) > 0 || Number(r.vendas) > 0);
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-[color:var(--muted)]">Sem dados no período.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-[color:var(--muted)]">Sem dados no período.</td></tr>';
       return;
     }
     tbody.innerHTML = rows.map(r => `
       <tr class="border-b border-[color:var(--border)]">
         <td class="py-2 pr-4">${escapeHtml(REG_PT[r.regional] || 'Sem regional')}</td>
         <td class="py-2 pr-4">${r.atendente ? chipAtendente(r.atendente) : '—'}</td>
-        <td class="py-2 pr-4 text-right mono">${fmtInt(r.visitantes)}</td>
         <td class="py-2 pr-4 text-right mono">${fmtInt(r.leads)}</td>
         <td class="py-2 pr-4 text-right mono">${fmtInt(r.vendas)}</td>
         <td class="py-2 pr-4 text-right mono">${pct(r.leads > 0 ? r.vendas / r.leads : 0)}</td>

@@ -126,12 +126,17 @@ export function separarGrupos(rows) {
   const respostas = new Map();
   for (const r of rows) {
     const n = num(r.n);
-    const d = dias.get(r.dia) || { dia: r.dia, visitors: 0, answered_uso: 0, answered_tipo: 0, entered_cep: 0,
+    const d = dias.get(r.dia) || { dia: r.dia, visitors: 0, answered_uso: 0, answered_tipo: 0, entered_cep: 0, comecaram: 0,
       reached_result: 0, contacts: 0, leads: 0, wa_reached: 0, wa_contacted: 0, vendas: 0, receita: 0 };
     d.visitors += n;
     if (r.uso != null) d.answered_uso += n;
     if (r.tipo != null) d.answered_tipo += n;
     d.entered_cep += num(r.entered_cep);
+    // "Começaram": página antiga = respondeu a 1ª pergunta (uso); página nova (abre
+    // no CEP, 06/11/2026) = informou o CEP. Na antiga o CEP só ia junto com o lead,
+    // sempre depois do uso, então não conta duas vezes: o grupo com uso conta
+    // inteiro, o grupo sem uso conta só quem informou o CEP.
+    d.comecaram += r.uso != null ? n : num(r.entered_cep);
     d.reached_result += num(r.reached_result);
     d.contacts += num(r.contacts);
     d.leads += num(r.leads);
@@ -194,6 +199,7 @@ export function montarPayload({ days, from, to, porDia, porResposta, porBairro, 
       answered_uso: soma('answered_uso'),
       answered_tipo: soma('answered_tipo'),
       entered_cep: soma('entered_cep'),
+      comecaram: soma('comecaram'),
       reached_result: soma('reached_result'),
       contacts: soma('contacts'),
       leads: soma('leads'),

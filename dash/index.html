@@ -571,12 +571,12 @@
 
     <!-- Gráficos de perguntas -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div class="card p-5">
+      <div class="card p-5" id="card-uso">
         <div class="font-semibold mb-1">Para que usa a internet</div>
         <div class="text-xs text-[color:var(--muted)] mb-3">Resposta do quiz (uso)</div>
         <div class="h-56"><canvas id="chart-uso"></canvas></div>
       </div>
-      <div class="card p-5">
+      <div class="card p-5" id="card-tipo">
         <div class="font-semibold mb-1">Tipo</div>
         <div class="text-xs text-[color:var(--muted)] mb-3">Casa x negócio</div>
         <div class="h-56"><canvas id="chart-tipo"></canvas></div>
@@ -1189,19 +1189,21 @@
     // gargalo — é o que diz onde agir, e o que faltava na versão anterior.
     // Uma etapa por decisão do visitante, do acesso até a venda. Cada passagem
     // responde uma pergunta diferente:
-    //   Visitantes → Começaram o quiz      : a página/anúncio prende a atenção?
-    //   Começaram → Chegaram ao formulário : o quiz cansa?
-    //   Formulário → Viraram lead           : o formulário (CEP + contato) espanta?
+    //   Visitantes → Começaram (CEP)        : a página/anúncio prende a atenção?
+    //   Começaram → Viraram lead            : o formulário (contato) espanta?
     //   Lead → Com cobertura                : os anúncios trazem gente de onde atendemos?
     //   Com cobertura → Venda               : o comercial está fechando?
     // "Informou o CEP" e "Viu o resultado" saíram: na página atual o CEP só é
     // enviado no clique de envio, junto com o lead, e o resultado vem um segundo
     // depois — eram o mesmo número repetido. "Com cobertura" = leads viáveis,
     // que a página encaminha ao WhatsApp da atendente (contact_clicked).
+    // Desde 06/11/2026 a página abre direto no CEP (sem as 2 perguntas): "Começaram"
+    // = informaram o CEP (ou, nas visitas da página antiga, responderam a 1ª
+    // pergunta), calculado em funnel-stats (comecaram), e a etapa "Chegaram ao
+    // formulário" (2ª pergunta) saiu. Assim períodos antes/depois continuam comparáveis.
     const stages = [
       ['Visitantes',              d.visitors],
-      ['Começaram o quiz',        f.answered_uso],
-      ['Chegaram ao formulário',  f.answered_tipo],
+      ['Começaram (informaram o CEP)', f.comecaram != null ? f.comecaram : f.answered_uso],
       ['Viraram lead',            f.leads],
       ['Com cobertura (WhatsApp)', f.contacts],
       ['Venda',                   d.vendas],
@@ -1263,6 +1265,11 @@
 
     usoChart  = renderDoughnut('chart-uso',  usoChart,  d.uso,       USO_PT);
     tipoChart = renderDoughnut('chart-tipo', tipoChart, d.tipo,      TIPO_PT);
+    // A página nova (06/11/2026) não tem mais as perguntas de uso e tipo: sem
+    // respostas no período, os dois gráficos somem em vez de aparecer vazios.
+    const temResp = a => (a || []).some(x => Number(x.count) > 0);
+    qs('#card-uso').classList.toggle('hidden', !temResp(d.uso));
+    qs('#card-tipo').classList.toggle('hidden', !temResp(d.tipo));
     viabChart = renderDoughnut('chart-viab', viabChart, d.viability, VIAB_PT);
     dailyChart = renderDaily(d.daily || []);
 

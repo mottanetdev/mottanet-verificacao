@@ -156,6 +156,28 @@
     }
 
     .badge.hide,
+    .promo-faixa {
+      width: 100%;
+      max-width: 500px;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: #eef4fb;
+      color: var(--navy);
+      font-size: 13px;
+      line-height: 1.4
+    }
+
+    .promo-faixa svg.i {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      color: var(--orange)
+    }
+
     .promo.hide {
       animation: balloonOut .45s ease forwards;
       overflow: hidden;
@@ -1080,25 +1102,11 @@
   <div class="page">
     <img class="logo" src="https://mottanet.com.br/wp-content/themes/cidades/assets/img/logo_site_mottanet.webp"
       alt="Mottanet">
-    <!-- Campanha Show de Prêmios: some depois da 1ª pergunta, como o antigo balão (id intro-badge) -->
-    <div class="promo" id="intro-badge">
-      <div class="promo-tag"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="8" width="18" height="4" rx="1" />
-          <path d="M12 8v13" />
-          <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
-          <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
-        </svg> Show de Prêmios Mottanet</div>
-      <div class="promo-tit">A maior live está chegando!</div>
-      <div class="promo-txt">O sorteio será no dia <strong>11 de dezembro</strong>, em nossos canais oficiais.
-        Ainda não é cliente? <strong>Corra, ainda dá tempo de participar.</strong></div>
-      <div class="promo-cta"><span class="dot"></span> Responda as perguntas abaixo e fale com nosso consultor
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg></div>
-    </div>
     <div class="card">
       <div class="stripe"></div>
 
       <!-- STEP 1 -->
-      <div class="step active" id="s1">
+      <div class="step" id="s1" hidden>
         <div class="prog">
           <div class="ps">
             <div class="f" style="width:100%"></div>
@@ -1149,7 +1157,7 @@
       </div>
 
       <!-- STEP 2 -->
-      <div class="step" id="s2">
+      <div class="step" id="s2" hidden>
         <div class="prog">
           <div class="ps">
             <div class="f" style="width:100%"></div>
@@ -1190,21 +1198,10 @@
       </div>
 
       <!-- STEP 3: CEP + contato -->
-      <div class="step" id="s3">
-        <div class="prog">
-          <div class="ps">
-            <div class="f" style="width:100%"></div>
-          </div>
-          <div class="ps">
-            <div class="f" style="width:100%"></div>
-          </div>
-          <div class="ps">
-            <div class="f" style="width:100%"></div>
-          </div>
-        </div>
-        <div class="eye">Etapa 3 de 3 · Cobertura</div>
-        <div class="qtitle">Informe seu CEP</div>
-        <div class="qsub">Verificamos se há rede de fibra disponível no seu endereço.</div>
+      <div class="step active" id="s3">
+        <div class="eye">Olá! Atendimento rápido</div>
+        <div class="qtitle">Vamos verificar seu endereço</div>
+        <div class="qsub">Com o seu CEP, direcionamos você para o consultor da sua região em poucos segundos.</div>
         <input class="cep-input" id="cep-in" type="tel" inputmode="numeric" autocomplete="postal-code" aria-label="CEP"
           placeholder="00000-000" oninput="onCEP(this)" onkeyup="onCEP(this)">
         <div class="cst" id="cst">Digite seu CEP para começar</div>
@@ -1236,10 +1233,10 @@
           <input class="field" id="lead-tel" type="tel" aria-label="WhatsApp com DDD" inputmode="numeric"
             autocomplete="tel" maxlength="20" placeholder="WhatsApp com DDD">
           <input class="field" id="lead-email" type="email" aria-label="E-mail" inputmode="email" autocomplete="email"
-            placeholder="E-mail">
+            placeholder="E-mail (opcional)">
         </div>
         <div class="ferro" id="contato-erro" role="alert"></div>
-        <button class="btn" id="btn3" disabled onclick="verificar()">Verificar e falar com um consultor <svg class="i"
+        <button class="btn" id="btn3" disabled onclick="verificar()">Verificar cobertura <svg class="i"
             viewBox="0 0 24 24">
             <path d="M5 12h14" />
             <path d="m12 5 7 7-7 7" />
@@ -1374,6 +1371,13 @@
       </div>
 
     </div><!-- card -->
+    <!-- Show de Prêmios: faixa discreta abaixo do formulário (variante "CEP primeiro") -->
+    <div class="promo-faixa"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="8" width="18" height="4" rx="1" />
+        <path d="M12 8v13" />
+        <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+        <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+      </svg><span><strong>Show de Prêmios Mottanet</strong> · sorteio dia 11 de dezembro nos nossos canais. Ainda dá tempo de participar.</span></div>
   </div><!-- page -->
   <footer style="text-align:center;padding:18px 16px 30px;font-size:12px;line-height:1.6;color:var(--g500)">
     Ao enviar seus dados, você concorda com nossa
@@ -3955,6 +3959,8 @@
         setCst(R.lat ? 'Endereço encontrado' : 'Endereço encontrado. Um consultor confirma a cobertura para você.', 'ok');
         setAddr(x.rua || R.cidade, (R.bairro ? R.bairro + ', ' : '') + R.cidade + '/' + R.uf);
         document.getElementById('btn3').disabled = false;
+        // Funil do painel: "Informaram o CEP" (1ª etapa da página, que abre no CEP).
+        fireFunnel({ step: 'cep', cep: cep, bairro: R.bairro || undefined, cidade: R.cidade || undefined, uf: R.uf || undefined });
       }
       function terminou() {
         pendentes--;
@@ -3988,6 +3994,8 @@
       setCst(msg, 'err');
       mostrarCidadeSel();
       document.getElementById('btn3').disabled = false;
+      // Funil do painel: informou um CEP (mesmo sem achar o endereço).
+      fireFunnel({ step: 'cep', cep: cep });
     }
 
     // "Selecione sua cidade": cidades atendidas (GET /regional?lista=1) + "minha
@@ -4173,8 +4181,11 @@
       if (!nome) return erroContato('Informe seu nome.', 'lead-nome');
       var vTel = validarCelular(tel);
       if (!vTel.ok) return erroContato(vTel.motivo, 'lead-tel');
-      var vEmail = validarEmail(email);
-      if (!vEmail.ok) return erroContato(vEmail.motivo, 'lead-email');
+      // E-mail opcional (variante "CEP primeiro"): só valida se a pessoa digitou.
+      if (email) {
+        var vEmail = validarEmail(email);
+        if (!vEmail.ok) return erroContato(vEmail.motivo, 'lead-email');
+      }
       R.nome = nome; R.tel = tel; R.email = email;
 
       // Grava o contato JÁ, antes da verificação: se um serviço externo travar ou a

@@ -548,7 +548,7 @@
     <section id="kpis-completos">
       <!-- Linha 1: volume — o caminho do visitante até o lead -->
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <div class="card p-5">
+        <div class="card p-5" id="card-kpi-visitors">
           <div class="kpi-label">Visitantes</div>
           <div class="kpi-value mt-1" id="kpi-visitors">—</div>
           <div class="kpi-hint mt-1">Abriram a página (sem bots)</div>
@@ -576,7 +576,7 @@
       </div>
       <!-- Linha 2: eficiência — taxas e dinheiro -->
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mt-4">
-        <div class="card p-5">
+        <div class="card p-5" id="card-kpi-conv">
           <div class="kpi-label">Conversão</div>
           <div class="kpi-value mt-1" id="kpi-conv">—</div>
           <div class="kpi-hint mt-1">Leads / visitantes</div>
@@ -1053,6 +1053,11 @@
     // Os 10 KPIs completos passam para o topo da aba Leads, no lugar do resumo
     // de 4 números. (Os KPIs são preenchidos pelos ids, onde quer que estejam.)
     // O painel de Curitiba continua com as duas abas.
+    // Atendente não vê o cartão de visitas (não faz sentido para ela); a 1ª linha
+    // de indicadores passa a ter 4 cartões. A Conversão continua.
+    if (perfil.role === 'atendente') {
+      ['#card-kpi-visitors'].forEach(id => { const el = qs(id); el.classList.add('hidden'); el.parentElement.classList.replace('lg:grid-cols-5', 'lg:grid-cols-4'); });
+    }
     if (painelSemIndicadores()) {
       qs('#tabs [data-tab="indicadores"]').classList.add('hidden');
       // Esconde (não remove) o resumo: loadFunnel continua atualizando os ids dele.
@@ -1582,11 +1587,19 @@
 
   // ---- Placar por diretor: farol pelo custo por lead x média do período ----
   function renderPlacar() {
-    // "Campanhas gerais" (campanha sem diretor no nome) só vira cartão quando tem
+    // "Sem diretor definido" (campanha sem diretor no nome) só vira cartão quando tem
     // gasto; sem gasto, os leads dela (moram fora da área, não caem em nenhum
     // diretor pelo CEP) aparecem numa linha abaixo do placar, para a soma fechar.
     const todos = diretoresAgrupados().filter(g => g.nome !== 'Fora da área' && (g.gasto > 0 || g.leads > 0));
-    const geraisSemGasto = todos.find(g => g.nome === 'Campanhas gerais' && !(g.gasto > 0));
+    // Motivos do "Sem diretor definido" (vêm de /api/campanhas, por_regional.sem.motivos)
+    const semReg = ((campanhasDados && campanhasDados.por_regional) || []).find(r => r.regional === 'sem');
+    const motivosSem = (semReg && semReg.motivos) || [];
+    const textoMotivo = m => m.tipo === 'lead_fora'
+      ? fmtInt(m.leads) + ' lead' + (m.leads === 1 ? '' : 's') + ' de fora da área (' + m.plataforma + ' · ' + m.campanha + ')'
+      : m.tipo === 'sem_leads'
+        ? m.plataforma + ' · ' + m.campanha + ': ' + fmtBRL(m.gasto) + ' sem lead na página para dividir pelo CEP'
+        : m.plataforma + ' · ' + m.campanha + ': ' + fmtBRL(m.gasto) + ' fora dos grupos por cidade';
+    const geraisSemGasto = todos.find(g => g.nome === 'Sem diretor definido' && !(g.gasto > 0));
     const G = todos.filter(g => g !== geraisSemGasto);
     // 3 cartões ocupam a largura toda (sem buraco na 4ª coluna)
     qs('#camp-placar').classList.toggle('xl:grid-cols-4', G.length >= 4);
@@ -1594,7 +1607,7 @@
     const nota = qs('#camp-placar-nota');
     if (nota) {
       const n = geraisSemGasto ? geraisSemGasto.leads : 0;
-      nota.textContent = n ? '+ ' + fmtInt(n) + ' lead' + (n === 1 ? '' : 's') + ' de campanhas sem diretor no nome, de quem mora fora da área atendida (não entram em nenhum diretor).' : '';
+      nota.textContent = n ? '+ ' + fmtInt(n) + ' lead' + (n === 1 ? '' : 's') + ' de campanhas sem diretor no nome (ex.: REGIONAIS GERAL), de quem mora fora da área atendida: não entram em nenhum diretor.' : '';
       nota.classList.toggle('hidden', !n);
     }
     const gastoT = G.reduce((x, g) => x + g.gasto, 0);
@@ -1611,7 +1624,7 @@
       else if (cpl <= media * 1.3) farol = ['farol-amarelo', Math.round((cpl / media - 1) * 100) + '% acima da média'];
       else farol = ['farol-vermelho', Math.round((cpl / media - 1) * 100) + '% acima da média'];
       const parte = divSeguro(g.gasto, gastoT) || 0;
-      const regs = g.regionais.map(r => rotReg(r.regional)).join(' + ');
+      const regs = g.nome === 'Sem diretor definido' ? 'Campanhas sem RG1/RG2/RG3/CURITIBA no nome' : g.regionais.map(r => rotReg(r.regional)).join(' + ');
       return `<div class="card p-5">
         <div class="flex items-start justify-between gap-2">
           <div><div class="font-semibold">${escapeHtml(g.nome)}</div><div class="text-xs text-[color:var(--muted)]">${escapeHtml(regs)}</div></div>
@@ -1625,13 +1638,17 @@
         </div>
         <div class="mt-3"><div class="barra"><span style="width:${Math.round(parte * 100)}%"></span></div>
           <div class="text-[11px] text-[color:var(--muted)] mt-1">${fmtPct(parte)} do investimento</div></div>
+        ${g.nome === 'Sem diretor definido' && motivosSem.length ? `<div class="mt-3 pt-3 border-t border-[color:var(--border)] text-[11px] leading-snug text-[color:var(--dim)]">
+          <div class="font-semibold text-[color:var(--text)] mb-1">Por que está aqui</div>
+          ${motivosSem.map(m => `<div class="mt-0.5">• ${escapeHtml(textoMotivo(m))}</div>`).join('')}
+        </div>` : ''}
       </div>`;
     }).join('') : '<div class="text-sm text-[color:var(--muted)]">Sem investimento nem leads de campanha neste período.</div>';
   }
 
   // ---- Por diretor ----
   // Junta as regionais de cada diretor (DIRETORES em config/regionais.js: Alex tem
-  // R2 e Curitiba). Campanha sem regional no nome fica em "Campanhas gerais".
+  // R2 e Curitiba). Campanha sem regional no nome fica em "Sem diretor definido".
   let campanhasDados = null;
   let chartCampDiretor = null, chartCampCpl = null, chartCampEvol = null;
   let modoEvolucao = 'dia';
@@ -1641,7 +1658,7 @@
     const nomes = d.diretores || {};
     const grupos = new Map();
     (d.por_regional || []).slice().sort((a, b) => REG_ORDEM.indexOf(a.regional) - REG_ORDEM.indexOf(b.regional)).forEach(r => {
-      const nome = nomes[r.regional] || (r.regional === 'sem' ? 'Campanhas gerais' : 'Fora da área');
+      const nome = nomes[r.regional] || (r.regional === 'sem' ? 'Sem diretor definido' : 'Fora da área');
       const g = grupos.get(nome) || { nome, regionais: [], gasto: 0, impressoes: 0, cliques: 0, leads: 0, com_cobertura: 0, vendas: 0, receita: 0, leads_cep: 0 };
       g.regionais.push(r);
       ['gasto', 'impressoes', 'cliques', 'leads', 'com_cobertura', 'vendas', 'receita', 'leads_cep'].forEach(c => { g[c] += r[c] || 0; });
@@ -1651,7 +1668,7 @@
   }
   function renderDiretores() {
     const G = diretoresAgrupados();
-    const comDiretor = G.filter(g => g.nome !== 'Campanhas gerais' && g.nome !== 'Fora da área');
+    const comDiretor = G.filter(g => g.nome !== 'Sem diretor definido' && g.nome !== 'Fora da área');
     const eixo = { font: { size: 10, family: 'Inter' } };
     // Investimento x leads (dois eixos)
     if (chartCampDiretor) chartCampDiretor.destroy();

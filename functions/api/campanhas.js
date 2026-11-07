@@ -311,6 +311,17 @@ function montarRegionais(gastos, leads, conjuntosDia) {
   const R = {};
   const pega = k => (R[k] = R[k] || { regional: k, gasto: 0, impressoes: 0, cliques: 0, leads: 0, com_cobertura: 0, vendas: 0, receita: 0, leads_cep: 0, cobertura_cep: 0 });
   const soma = (x, gasto, imp, cli) => { x.gasto += gasto; x.impressoes += imp; x.cliques += cli; };
+  // Por que cada real/lead foi para "sem diretor" (o painel explica no cartão):
+  //   sem_leads       — campanha sem diretor no nome e sem lead no período para dividir pelo CEP
+  //   fora_dos_grupos — sobra de campanha dividida pelos grupos/conjuntos por cidade
+  //   lead_fora       — lead de campanha sem diretor no nome que mora fora da área
+  const motivos = new Map();
+  const plataformaPt = p => (p === 'google' ? 'Google' : 'Meta');
+  const motivoSem = (campanha, plataforma, gasto, tipo, leads = 0) => {
+    const k = tipo + '|' + plataforma + '|' + (campanha || '');
+    const m = motivos.get(k) || { tipo, plataforma, campanha: campanha || '(sem nome)', gasto: 0, leads: 0 };
+    m.gasto += gasto; m.leads += leads; motivos.set(k, m);
+  };
   const REGIONAIS = new Set(['r1', 'r2', 'r3', 'curitiba']);
 
   // conjuntos/grupos somados por campanha e por regional da cidade
@@ -364,7 +375,7 @@ function montarRegionais(gastos, leads, conjuntosDia) {
       // sem grupos por cidade: proporção dos leads da campanha por regional do CEP
       const porReg = leadsPorCampanha.get(chave);
       const total = porReg ? [...porReg.values()].reduce((a, b) => a + b, 0) : 0;
-      if (!total) { soma(pega('sem'), gasto, imp, cli); continue; }
+      if (!total) { soma(pega('sem'), gasto, imp, cli); motivoSem(g.campaign_name, plataformaPt(g.platform), gasto, 'sem_leads'); continue; }
       for (const [rg, n] of porReg) soma(pega(rg), gasto * n / total, imp * n / total, cli * n / total);
       continue;
     }
@@ -372,7 +383,7 @@ function montarRegionais(gastos, leads, conjuntosDia) {
     // (arredondamento, gasto fora de grupo) fica em 'sem'
     let resto = gasto, restoImp = imp, restoCli = cli;
     for (const [rg, x] of partes) { soma(pega(rg), x.gasto, x.impressoes, x.cliques); resto -= x.gasto; restoImp -= x.impressoes; restoCli -= x.cliques; }
-    if (Math.abs(resto) >= 0.01 || restoImp > 0 || restoCli > 0) soma(pega('sem'), Math.max(0, resto), Math.max(0, restoImp), Math.max(0, restoCli));
+    if (Math.abs(resto) >= 0.01 || restoImp > 0 || restoCli > 0) { soma(pega('sem'), Math.max(0, resto), Math.max(0, restoImp), Math.max(0, restoCli)); motivoSem(g.campaign_name, plataformaPt(g.platform), Math.max(0, resto), 'fora_dos_grupos'); }
   }
 
   // Só contam no diretor os leads ligados a uma campanha COM GASTO no período (os
@@ -388,6 +399,7 @@ function montarRegionais(gastos, leads, conjuntosDia) {
       let reg = regionalDaCampanha(nome);
       if (!reg && REGIONAIS.has(ld.reg)) reg = ld.reg; // campanha de várias regionais: pelo CEP
       const x = pega(reg || 'sem');
+      if (!reg) motivoSem(nome, o === 'google' ? 'Google' : 'Meta', 0, 'lead_fora', 1);
       x.leads += 1;
       if (VIAVEIS.has(ld.v)) x.com_cobertura += 1;
       if (ld.st === 'venda') { x.vendas += 1; x.receita += Number(ld.sv || 0); }
@@ -396,6 +408,7 @@ function montarRegionais(gastos, leads, conjuntosDia) {
     c.leads_cep += 1;
     if (VIAVEIS.has(ld.v)) c.cobertura_cep += 1;
   }
+  if (R.sem) R.sem.motivos = [...motivos.values()].map(m => ({ ...m, gasto: Math.round(m.gasto * 100) / 100 }));
   return Object.values(R).map(x => ({ ...x, gasto: Math.round(x.gasto * 100) / 100, impressoes: Math.round(x.impressoes), cliques: Math.round(x.cliques), receita: Math.round(x.receita * 100) / 100 }));
 }
 

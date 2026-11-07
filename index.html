@@ -3929,6 +3929,8 @@
       document.getElementById('btn3').disabled = true;
       // Um CEP novo nunca herda dados do anterior.
       R.lat = R.lon = null;
+      R.geoFonte = null;
+      R.cands = []; // todas as coordenadas que chegarem (a cobertura de Curitiba compara)
       R.cep = R.cidade = R.uf = R.bairro = null;
 
       var fontes = [
@@ -3951,13 +3953,15 @@
         aplicado = true;
         R.cep = cep; R.cidade = x.cidade; R.uf = x.uf || ''; R.bairro = x.bairro || '';
         var lat = parseFloat(x.lat), lon = parseFloat(x.lon);
-        if (lat && lon) { R.lat = lat; R.lon = lon; }
+        if (lat && lon && !centroDeCuritiba(lat, lon, R.cidade, R.bairro)) { R.lat = lat; R.lon = lon; R.geoFonte = 'cep'; }
         else {
           var c = R.bairro ? coordsBairro(R.bairro) : null;
-          if (c) { R.lat = c[0]; R.lon = c[1]; }
+          if (c) { R.lat = c[0]; R.lon = c[1]; R.geoFonte = 'bairro'; }
         }
         setCst(R.lat ? 'Endereço encontrado' : 'Endereço encontrado. Um consultor confirma a cobertura para você.', 'ok');
         setAddr(x.rua || R.cidade, (R.bairro ? R.bairro + ', ' : '') + R.cidade + '/' + R.uf);
+        // Em Curitiba o número decide a cobertura: o campo já avisa que é obrigatório.
+        document.getElementById('num-in').placeholder = nb(R.cidade) === 'curitiba' ? 'Número da casa (obrigatório)' : 'Número';
         document.getElementById('btn3').disabled = false;
         // Funil do painel: "Informaram o CEP" (1ª etapa da página, que abre no CEP).
         fireFunnel({ step: 'cep', cep: cep, bairro: R.bairro || undefined, cidade: R.cidade || undefined, uf: R.uf || undefined });
@@ -3974,10 +3978,16 @@
         fetchComLimite(f[0], LIMITE_CEP_MS)
           .then(function (r) { return r.ok ? r.json() : {}; })
           .then(function (d) {
-            if (aplicado || id !== buscaCEPId) return;
+            if (id !== buscaCEPId) return;
             var x = f[1](d || {});
+            // Guarda a coordenada de toda fonte (mesmo depois de aplicada a primeira):
+            // em Curitiba a cobertura compara as fontes antes de dizer "sem cobertura".
+            var la = parseFloat(x.lat), lo = parseFloat(x.lon);
+            var temCoord = !!(la && lo && !centroDeCuritiba(la, lo, x.cidade, x.bairro));
+            if (temCoord) R.cands.push([la, lo]);
+            if (aplicado) return;
             if (!x.cidade) return;
-            if ((x.lat && x.lon) || nb(x.cidade) !== 'curitiba') aplicar(x);
+            if (temCoord || nb(x.cidade) !== 'curitiba') aplicar(x);
             else if (!reserva || (x.bairro && !reserva.bairro)) reserva = x;
           }, function () { falhasRede++; })
           .then(terminou, terminou);
@@ -4049,6 +4059,15 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
+    // Algumas bases devolvem, para CEPs de rua de Curitiba, o CENTRO DA CIDADE
+    // (ex.: 81240210 → -25.4278,-49.2731, a ~4 km da rua real). Essa coordenada não
+    // serve para medir cobertura (a não ser para quem mora no Centro).
+    function centroDeCuritiba(lat, lon, cidade, bairro) {
+      if (!cidade || nb(cidade) !== 'curitiba') return false;
+      if (bairro && nb(bairro) === 'centro') return false;
+      return dist(lat, lon, -25.4284, -49.2733) < 400;
+    }
+
     function distRede(lat, lon) {
       var min = Infinity;
       for (var i = 0; i < REDE.length; i++) {
@@ -4081,6 +4100,8 @@
             if (!isNaN(lat) && !isNaN(lon) && mesmaCidade(feat)) {
               R.lat = lat;
               R.lon = lon;
+              R.geoFonte = (feat.properties && feat.properties.housenumber) ? 'endereco_numero' : 'endereco_rua';
+              (R.cands = R.cands || []).push([lat, lon]);
             }
           }
           callback();
@@ -4170,15 +4191,20 @@
       var tel = (document.getElementById('lead-tel').value || '').trim();
       var email = (document.getElementById('lead-email').value || '').trim();
       var num = (document.getElementById('num-in').value || '').trim();
+      var ruaDigitada = (document.getElementById('rua-in').value || '').trim();
       limparErroContato();
       if (document.getElementById('cidade-row').style.display === 'block' && !R.cidadeEscolhida) {
         return erroContato('Selecione sua cidade para sabermos qual consultor vai atender você.', 'cidade-sel');
       }
       // Em Curitiba a distância até a rede define o resultado: sem número, não dá.
-      if (R.cidade && nb(R.cidade) === 'curitiba' && !num) {
-        return erroContato('Informe o número do endereço. Em Curitiba ele define o resultado da cobertura.', 'num-in');
+      // Em Curitiba a distância até a rede define o resultado: rua e número (com
+      // algarismos; "s/n" ou letras não servem para localizar a casa) obrigatórios.
+      if (R.cidade && nb(R.cidade) === 'curitiba') {
+        if (ruaDigitada.length < 3) return erroContato('Informe o nome da sua rua. Em Curitiba ele define o resultado da cobertura.', 'rua-in');
+        if (!/\d/.test(num)) return erroContato('Informe o número da sua casa. Em Curitiba ele define o resultado da cobertura.', 'num-in');
       }
-      if (!nome) return erroContato('Informe seu nome.', 'lead-nome');
+      var vNome = validarNome(nome);
+      if (!vNome.ok) return erroContato(vNome.motivo, 'lead-nome');
       var vTel = validarCelular(tel);
       if (!vTel.ok) return erroContato(vTel.motivo, 'lead-tel');
       // E-mail opcional (variante "CEP primeiro"): só valida se a pessoa digitou.
@@ -4193,6 +4219,7 @@
       // a mesma linha logo depois (upsert por sessão no /funnel).
       var patchClique = {
         step: 'lead', lead_submitted: 1, nome: nome, telefone: tel, email: email,
+        rua: ruaDigitada || undefined, numero: num || undefined,
         cep: R.cep || undefined, bairro: R.bairro || undefined,
         cidade: R.cidade || undefined, uf: R.uf || undefined,
       };
@@ -4234,11 +4261,19 @@
       if (R.regional === 'fora') { R.dist = null; return { viab: 'cold', dist: null }; }
       var ehCuritiba = R.regional === 'curitiba' || (!R.regional && R.cidade && nb(R.cidade) === 'curitiba');
       if (!ehCuritiba) { R.dist = null; return { viab: 'pendente', dist: null }; }
-      if (!R.lat || !R.lon) { R.dist = null; return { viab: 'manual', dist: null }; }
+      if (!R.lat || !R.lon) { R.dist = null; R.geoFonte = R.geoFonte || 'sem'; return { viab: 'manual', dist: null }; }
       var d = distRede(R.lat, R.lon);
       R.dist = d;
       if (d <= HOT_M) return { viab: 'hot', dist: d };
       if (d <= WARM_M) return { viab: 'warm', dist: d };
+      // Antes de dizer "sem cobertura" (07/11/2026: lead de Curitiba saiu sem
+      // cobertura numa rua a ~80 m da rede): só com o ENDEREÇO localizado no mapa e
+      // se NENHUMA outra fonte de localização puser a casa perto da rede. Se a
+      // localização é só do CEP/bairro, ou as fontes discordam, um consultor
+      // confere (vai para o WhatsApp) em vez de perder o cliente.
+      var maisPerto = (R.cands || []).reduce(function (m, c) { return Math.min(m, distRede(c[0], c[1])); }, Infinity);
+      var enderecoLocalizado = R.geoFonte === 'endereco_numero' || R.geoFonte === 'endereco_rua';
+      if (!enderecoLocalizado || maisPerto <= WARM_M) return { viab: 'manual', dist: d };
       return { viab: 'cold', dist: d };
     }
 
@@ -4454,6 +4489,9 @@
         step: 'result',
         viability: viability,
         distance_m: (dist != null) ? dist : undefined,
+        geo_fonte: R.geoFonte || undefined,
+        rua: R.rua || undefined,
+        numero: R.num || undefined,
         cep: R.cep || undefined,
         bairro: R.bairro || undefined,
         cidade: R.cidade || undefined,
@@ -4521,6 +4559,18 @@
     // E-mail obrigatório: formato válido, domínio com ponto e sem domínio de teste
     // óbvio. Mesma ideia do validarCelular(): dado falso não vira lead. Devolve
     // { ok, motivo } — `motivo` vira a mensagem mostrada ao lead.
+    // Nome de verdade: nome e sobrenome, só letras (acentos, espaço, apóstrofo e
+    // hífen valem). Bloqueia "I", "123", "aa", "teste" etc.
+    function validarNome(nome) {
+      var n = String(nome || '').replace(/\s+/g, ' ').trim();
+      if (!n) return { ok: false, motivo: 'Informe seu nome.' };
+      if (/[0-9]/.test(n) || !/^[A-Za-zÀ-ÖØ-öø-ÿ' -]+$/.test(n)) return { ok: false, motivo: 'Informe seu nome usando só letras.' };
+      var partes = n.split(' ').filter(function (p) { return p.replace(/['-]/g, '').length >= 2; });
+      if (partes.length < 2) return { ok: false, motivo: 'Informe seu nome e sobrenome.' };
+      if (/^(teste|test|asd|abc|xxx|nome)$/i.test(partes[0]) || /(.)\1\1/i.test(n.replace(/\s/g, ''))) return { ok: false, motivo: 'Informe seu nome completo.' };
+      return { ok: true };
+    }
+
     function validarEmail(email) {
       var e = String(email || '').trim().toLowerCase();
       if (!e) return { ok: false, motivo: 'Informe seu e-mail.' };

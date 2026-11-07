@@ -59,6 +59,10 @@ export async function onRequestPost(context) {
     const nome = cleanStr(body.nome, 160);
     const email = cleanStr(body.email, 200);
     const telefone = cleanStr(body.telefone, 40);
+    // Endereço digitado e de onde veio a localização (migration 0025).
+    const rua = cleanStr(body.rua, 160);
+    const numero = cleanStr(body.numero, 20);
+    const geoFonte = cleanStr(body.geo_fonte, 40);
     const reachedResult = viability ? 1 : 0;
     const contactClicked = body.contact_clicked ? 1 : 0;
     const leadSubmitted = body.lead_submitted ? 1 : 0;
@@ -76,13 +80,15 @@ export async function onRequestPost(context) {
       if (d) { atendente = d.atendente; waNumero = d.wa; }
     }
 
-    await env.DB.prepare(`
+    // Grava com rua/número/fonte (migration 0025). Se as colunas ainda não
+    // existirem no banco, grava do jeito antigo: o lead NUNCA se perde por isso.
+    const upsert = comEndereco => env.DB.prepare(`
       INSERT INTO funnel_progress (
         session_id, step, uso, tipo, cep, bairro, cidade, uf,
         viability, distance_m, reached_result, contact_clicked, lead_submitted,
         nome, email, telefone, regional, atendente, wa_numero,
-        is_bot, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        is_bot, created_at, updated_at${comEndereco ? ', rua, numero, geo_fonte' : ''}
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${comEndereco ? ', ?, ?, ?' : ''})
       ON CONFLICT(session_id) DO UPDATE SET
         step            = excluded.step,
         uso             = COALESCE(excluded.uso, funnel_progress.uso),
@@ -110,12 +116,22 @@ export async function onRequestPost(context) {
         -- da visita antiga e sumia de "Hoje"/"7 dias" no painel.
         created_at      = CASE WHEN funnel_progress.lead_submitted = 0 AND excluded.lead_submitted = 1
                                THEN excluded.created_at ELSE funnel_progress.created_at END,
-        updated_at      = excluded.updated_at
+        updated_at      = excluded.updated_at${comEndereco ? `,
+        rua             = COALESCE(excluded.rua, funnel_progress.rua),
+        numero          = COALESCE(excluded.numero, funnel_progress.numero),
+        geo_fonte       = COALESCE(excluded.geo_fonte, funnel_progress.geo_fonte)` : ''}
     `).bind(
       sessionId, step, uso, tipo, cep, bairro, cidade, uf,
       viability, distance, reachedResult, contactClicked, leadSubmitted,
-      nome, email, telefone, regional, atendente, waNumero, isBot, now, now
+      nome, email, telefone, regional, atendente, waNumero, isBot, now, now,
+      ...(comEndereco ? [rua, numero, geoFonte] : [])
     ).run();
+    try {
+      await upsert(true);
+    } catch (e) {
+      if (!/no (such )?column|has no column/i.test(String(e && e.message))) throw e;
+      await upsert(false);
+    }
 
     // Lead chegou com CEP mas sem cidade (a busca no celular do cliente falhou ou
     // demorou): o servidor consulta o CEP de novo, por conta própria, e completa

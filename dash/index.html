@@ -148,6 +148,40 @@
   .farol-cinza { background: #f4f4f5; color: #52525b; }
   .barra { height: 6px; border-radius: 999px; background: #f1f1f3; overflow: hidden; }
   .barra > span { display: block; height: 100%; border-radius: 999px; background: var(--brand-accent); }
+  .btn-wa-lead { display: inline-flex; align-items: center; gap: .35rem; margin-left: .6rem; padding: .3rem .7rem; border-radius: 999px; background: #25d366; color: #fff !important; font-size: .75rem; font-weight: 600; text-decoration: none; vertical-align: middle; }
+  .btn-wa-lead:hover { background: #1ebe5b; }
+  .wa-lead-ico { display: inline-flex; vertical-align: middle; margin-left: .3rem; color: #1ebe5b; }
+  .wa-lead-ico:hover { color: #128c4a; }
+  :root {
+    --st-venda: #16a34a; --st-negociacao: #f59e0b; --st-parou: #ea580c; --st-perda: #dc2626;
+    --st-cliente: #9333ea; --st-refid: #ca8a04; --st-qualificado: #bfd3ea;
+  }
+  .tabela-leads { border-collapse: separate; border-spacing: 0; }
+  .tabela-leads thead th { background: #f8fafc; }
+  .lead-row td:first-child { box-shadow: inset 4px 0 0 var(--st, transparent); }
+  .lead-row:hover td { background: #f5f9ff; }
+  .lead-row:nth-child(even) td { background-color: #fcfcfd; }
+  .lead-row:nth-child(even):hover td { background: #f5f9ff; }
+  .leg { display: inline-flex; align-items: center; gap: .35rem; }
+  .leg i { width: .7rem; height: .7rem; border-radius: 3px; display: inline-block; }
+  .lead-status.st-venda { color: #166534 !important; border-color: #16a34a !important; background: #f0fdf4 !important; font-weight: 600; }
+  .lead-status.st-negociacao { color: #92400e !important; border-color: #f59e0b !important; background: #fffbeb !important; font-weight: 600; }
+  .cidade-row:hover td { background: #f5f9ff; }
+  .cidade-row.cidade-sel td { background: #eaf2fc; font-weight: 600; }
+  .cidade-row.cidade-fora td { background: #fff7f7; }
+  .cidade-row.cidade-fora:hover td { background: #fdeeee; }
+  .cid-barra { flex: 1; height: 8px; border-radius: 999px; background: #eef2f7; overflow: hidden; min-width: 70px; }
+  .cid-barra > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0a5bb0, #4f8fd6); }
+  .reg-chip { display: inline-block; font-size: .7rem; font-weight: 700; padding: .15rem .55rem; border-radius: 6px; letter-spacing: .02em; }
+  .reg-r1 { background: #ede9fe; color: #5b21b6; }
+  .reg-r2 { background: #ccfbf1; color: #115e59; }
+  .reg-r3 { background: #e0e7ff; color: #3730a3; }
+  .reg-curitiba { background: #e0f2fe; color: #075985; }
+  .reg-fora { background: #fee2e2; color: #991b1b; }
+  .badge-fora { background: #fee2e2; color: #991b1b; font-weight: 600; }
+  .conv-chip { display: inline-block; min-width: 3.2rem; text-align: center; font-size: .75rem; font-weight: 600; padding: .15rem .45rem; border-radius: 999px; font-variant-numeric: tabular-nums; }
+  .conv-ok { background: #dcfce7; color: #166534; }
+  .conv-zero { background: #f4f4f5; color: #a1a1aa; }
   .valor-faltando { border-color: var(--accent-red) !important; background: #fef2f2 !important; box-shadow: 0 0 0 2px rgba(185,28,28,.15); }
   .badge { display:inline-block; font-size: 0.6875rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
   .badge-lead { background:#dbeafe; color:#1e40af; }
@@ -180,6 +214,8 @@
       <!-- Período: atalhos 7/30/90 + intervalo personalizado (from/to nos endpoints) -->
       <div class="flex flex-col items-end gap-2">
         <div class="flex items-center justify-end flex-wrap gap-2" id="range-picker">
+          <button class="range-btn" data-dia="hoje" title="Hoje, de 00:00 até agora">Hoje</button>
+          <button class="range-btn" data-dia="ontem" title="Ontem, o dia inteiro">Ontem</button>
           <button class="range-btn" data-days="7">7d</button>
           <button class="range-btn active" data-days="30">30d</button>
           <button class="range-btn" data-days="90">90d</button>
@@ -236,6 +272,21 @@
         </div>
       </section>
 
+    <!-- Leads e vendas por atendente (visão rápida; só quem vê a operação inteira) -->
+    <section class="card p-5 hidden" id="graf-atendentes-sec">
+      <div class="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <div class="sec-title">Leads e vendas por atendente</div>
+          <div class="sec-sub">No período selecionado, pela data de chegada do lead. Passe o mouse numa barra para ver a conversão.</div>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-[color:var(--dim)]" aria-hidden="true">
+          <span class="leg"><i style="background:#2f6fb8"></i>Leads</span>
+          <span class="leg"><i style="background:#16a34a"></i>Vendas</span>
+        </div>
+      </div>
+      <div class="relative h-64 mt-3"><canvas id="chart-atendentes" role="img" aria-label="Gráfico de barras com leads e vendas por atendente"></canvas></div>
+    </section>
+
     <!-- Rodízio de leads (R2): quem recebe o próximo lead e pausa de cada atendente.
          Só Marketing e administrador (aplicarPerfil mostra). -->
     <section class="card p-5 hidden" id="rodizio-sec">
@@ -254,7 +305,7 @@
       <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
         <div>
           <div class="sec-title">Leads por cidade</div>
-          <div class="sec-sub">Clique numa cidade para filtrar a lista de leads abaixo. Cidades atendidas sem nenhum lead no período aparecem com zero.</div>
+          <div class="sec-sub">Clique numa cidade para filtrar a lista de leads abaixo.</div>
         </div>
         <input id="cidade-busca" type="search" placeholder="Buscar cidade…" autocomplete="off"
                class="border border-[color:var(--border)] rounded-lg px-3 py-1.5 text-sm bg-[color:var(--card)] text-[color:var(--text)] w-56">
@@ -265,14 +316,14 @@
         <table class="w-full text-sm">
           <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)] sticky top-0 bg-[color:var(--card)]">
             <tr>
-              <th class="text-left py-2 pr-4">Cidade</th>
+              <th class="text-left py-2 pl-3 pr-4">Cidade</th>
               <th class="text-left py-2 pr-4">Regional</th>
               <th class="text-left py-2 pr-4">Atendente</th>
               <th class="text-right py-2 pr-4">Leads</th>
-              <th class="text-right py-2 pr-4">% do total</th>
-              <th class="text-right py-2 pr-4">WhatsApp</th>
+              <th class="text-left py-2 pr-4 min-w-[150px]">% do total</th>
+              <th class="text-right py-2 pr-4" title="Leads da cidade encaminhados para o WhatsApp da atendente">Com cobertura</th>
               <th class="text-right py-2 pr-4">Vendas</th>
-              <th class="text-right py-2">Conversão</th>
+              <th class="text-right py-2 pr-3">Conversão</th>
             </tr>
           </thead>
           <tbody id="cidades-tbody">
@@ -280,6 +331,7 @@
           </tbody>
         </table>
       </div>
+      <button type="button" id="cidades-zeros" class="range-btn mt-3 hidden"></button>
     </section>
 
     <!-- Leads cadastrados (com jornada) -->
@@ -442,27 +494,33 @@
         </div>
         <div id="export-msg" class="text-xs hidden"></div>
       </div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[color:var(--dim)] mb-2" aria-label="Cores do status">
+        <span class="font-semibold uppercase tracking-wider text-[10px] text-[color:var(--muted)]">Status:</span>
+        <span class="leg"><i style="background:var(--st-venda)"></i>Venda</span>
+        <span class="leg"><i style="background:var(--st-negociacao)"></i>Em negociação</span>
+        <span class="leg"><i style="background:var(--st-parou)"></i>Parou de responder</span>
+        <span class="leg"><i style="background:var(--st-perda)"></i>Perdido / motivo de perda</span>
+        <span class="leg"><i style="background:var(--st-cliente)"></i>Já é cliente</span>
+        <span class="leg"><i style="background:var(--st-refid)"></i>Refidelização</span>
+        <span class="leg"><i style="background:var(--st-qualificado)"></i>Qualificado / novo</span>
+      </div>
       <div class="overflow-x-auto">
-        <table class="w-full text-sm">
+        <table class="w-full text-sm tabela-leads">
           <thead class="text-xs uppercase tracking-wider text-[color:var(--dim)] border-b border-[color:var(--border)]">
             <tr>
-              <th class="text-left py-2 pr-4">Quando</th>
-              <th class="text-left py-2 pr-4">Nome</th>
-              <th class="text-left py-2 pr-4">Contato</th>
-              <th class="text-left py-2 pr-4">Caminho</th>
-              <th class="text-left py-2 pr-4">Status</th>
-              <th class="text-left py-2 pr-4">Valor</th>
-              <th class="text-left py-2 pr-4">Região</th>
-              <th class="text-left py-2 pr-4">Atendente</th>
-              <th class="text-center py-2 pr-4">WhatsApp</th>
-              <th class="text-left py-2 pr-4">Origem</th>
-              <th class="text-left py-2 pr-4">Campanha</th>
-              <th class="text-left py-2 pr-4">Anúncio</th>
+              <th class="text-left py-2 pl-4 pr-3">Quando</th>
+              <th class="text-left py-2 pr-3">Lead</th>
+              <th class="text-left py-2 pr-3">Caminho</th>
+              <th class="text-left py-2 pr-3">Status</th>
+              <th class="text-left py-2 pr-3">Valor</th>
+              <th class="text-left py-2 pr-3">Local</th>
+              <th class="text-left py-2 pr-3">Atendente</th>
+              <th class="text-left py-2 pr-3">Origem</th>
               <th class="py-2"></th>
             </tr>
           </thead>
           <tbody id="leads-tbody">
-            <tr><td colspan="13" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
+            <tr><td colspan="9" class="py-6 text-center text-[color:var(--muted)]">Carregando…</td></tr>
           </tbody>
         </table>
       </div>
@@ -1066,7 +1124,7 @@
   // Período selecionado: atalho relativo `{ days }` OU intervalo `{ from, to }`
   // (YYYY-MM-DD, dia final inclusivo — resolvido em functions/api/_range.js).
   let currentRange = { days: 30 };
-  let usoChart = null, tipoChart = null, viabChart = null, dailyChart = null;
+  let usoChart = null, tipoChart = null, viabChart = null, dailyChart = null, atendentesChart = null;
   let utmData = null, utmDim = 'source';
 
   // -------- Helpers --------
@@ -1123,6 +1181,17 @@
     ['outros',      'Outros'],
   ];
   const STATUS_PT = Object.fromEntries(STATUS_OPTS);
+  // Cor da faixa à esquerda de cada lead na lista (mesmas cores da legenda).
+  const corStatus = st => st === 'venda' ? 'var(--st-venda)'
+    : st === 'negociacao' ? 'var(--st-negociacao)'
+    : st === 'parou' ? 'var(--st-parou)'
+    : st === 'ja_cliente' ? 'var(--st-cliente)'
+    : st === 'refidelizacao' ? 'var(--st-refid)'
+    : STATUS_PERDA_LISTA.includes(st) ? 'var(--st-perda)'
+    : 'var(--st-qualificado)';
+  const STATUS_PERDA_LISTA = ['perdido', 'inviabilidade', 'fidelidade', 'preco', 'scpc', 'prazo', 'taxa', 'outros'];
+  const quandoDia = t => { const d = new Date(Number(t) * 1000); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const quandoHora = t => { const d = new Date(Number(t) * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   const STATUS_PERDA = new Set(['perdido', 'inviabilidade', 'fidelidade', 'preco', 'scpc', 'prazo', 'taxa', 'outros']);
   // Default do status quando o comercial ainda não mexeu (status NULL no banco),
   // derivado do caminho do quiz.
@@ -1297,6 +1366,7 @@
       : '<div class="text-sm text-[color:var(--muted)]">Sem dados de bairro ainda.</div>';
 
     renderComparativo(d.comparativo || []);
+    renderGraficoAtendentes(d.comparativo || []);
     cidadesData = d.cidades || [];
     renderCidades();
     renderCidadesOrigem(); // nomes oficiais das cidades chegaram
@@ -1845,6 +1915,7 @@
   // de leads (cidade_chave, mesma chave do servidor) e o CSV junto.
   let cidadesData = [];
   let cidadeFiltro = null; // { chave, nome } | null
+  let mostrarCidadesZero = false; // cidades atendidas sem lead no período (recolhidas)
   const normTxt = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
   function renderCidades() {
@@ -1856,7 +1927,15 @@
     qs('#cidades-resumo').textContent = atendidas.length
       ? `${fmtInt(atendidas.length)} cidades atendidas · ${fmtInt(comLead)} com lead · ${fmtInt(atendidas.length - comLead)} sem lead no período`
       : '';
-    const rows = cidadesData.filter(c => !busca || normTxt(c.cidade).includes(busca));
+    // Cidades atendidas sem lead ficam recolhidas (só zeros), a menos que a pessoa
+    // peça para ver, esteja buscando uma cidade ou ela seja a cidade filtrada.
+    const semLead = cidadesData.filter(c => !(Number(c.leads) > 0));
+    const btnZeros = qs('#cidades-zeros');
+    btnZeros.classList.toggle('hidden', !semLead.length || !!busca);
+    btnZeros.textContent = mostrarCidadesZero ? 'Esconder as cidades sem lead' : 'Mostrar as ' + fmtInt(semLead.length) + ' cidades sem lead';
+    const maxLeads = cidadesData.reduce((m, c) => Math.max(m, Number(c.leads || 0)), 0);
+    const rows = cidadesData.filter(c => (!busca || normTxt(c.cidade).includes(busca))
+      && (busca || mostrarCidadesZero || Number(c.leads) > 0 || (cidadeFiltro && cidadeFiltro.chave === c.chave)));
     if (!rows.length) {
       tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-[color:var(--muted)]">Nenhuma cidade encontrada.</td></tr>';
       return;
@@ -1866,17 +1945,26 @@
       const sel = cidadeFiltro && cidadeFiltro.chave === c.chave;
       const apagado = leads === 0 ? ' text-[color:var(--muted)]' : '';
       const nome = c.cidade || 'CEP sem cidade identificada';
+      const fora = !c.atendida && !!c.cidade;
+      const parte = total > 0 ? leads / total : 0;
+      const larg = maxLeads > 0 ? Math.max(leads > 0 ? 4 : 0, Math.round(100 * leads / maxLeads)) : 0;
+      const conv = leads > 0 ? Number(c.vendas || 0) / leads : 0;
       return `
-      <tr class="cidade-row row-hover border-b border-[color:var(--border)] cursor-pointer${sel ? ' font-semibold bg-[color:var(--bg)]' : ''}"
+      <tr class="cidade-row border-b border-[color:var(--border)] cursor-pointer${sel ? ' cidade-sel' : ''}${fora ? ' cidade-fora' : ''}"
           data-chave="${escapeHtml(c.chave)}" data-nome="${escapeHtml(nome)}">
-        <td class="py-2 pr-4${apagado}">${escapeHtml(nome)}${c.uf ? `<span class="text-[color:var(--muted)]"> / ${escapeHtml(c.uf)}</span>` : ''}${c.atendida || !c.cidade ? '' : ' <span class="text-xs text-[color:var(--muted)]">(fora da área)</span>'}</td>
-        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(REG_PT[c.regional] || '—')}</td>
-        <td class="py-2 pr-4 text-[color:var(--dim)] whitespace-nowrap">${atendentesCidadeHtml(c)}</td>
-        <td class="py-2 pr-4 text-right mono font-semibold${apagado}">${fmtInt(leads)}</td>
-        <td class="py-2 pr-4 text-right mono${apagado}">${pct(total > 0 ? leads / total : 0)}</td>
-        <td class="py-2 pr-4 text-right mono${apagado}">${fmtInt(c.contatos)}</td>
-        <td class="py-2 pr-4 text-right mono${apagado}">${fmtInt(c.vendas)}</td>
-        <td class="py-2 text-right mono${apagado}">${pct(leads > 0 ? Number(c.vendas || 0) / leads : 0)}</td>
+        <td class="py-2.5 pl-3 pr-4${apagado}"><span class="font-medium">${escapeHtml(nome)}</span>${c.uf ? `<span class="text-[color:var(--muted)]"> / ${escapeHtml(c.uf)}</span>` : ''}</td>
+        <td class="py-2.5 pr-4">${c.regional && REG_PT[c.regional] ? `<span class="reg-chip reg-${escapeHtml(c.regional)}">${escapeHtml(REG_PT[c.regional])}</span>` : '<span class="text-[color:var(--muted)]">—</span>'}</td>
+        <td class="py-2.5 pr-4 text-[color:var(--dim)] whitespace-nowrap">${atendentesCidadeHtml(c)}</td>
+        <td class="py-2.5 pr-4 text-right mono font-semibold${apagado}">${fmtInt(leads)}</td>
+        <td class="py-2.5 pr-4">
+          <div class="flex items-center gap-2">
+            <div class="cid-barra"><span style="width:${larg}%"></span></div>
+            <span class="mono text-xs text-[color:var(--dim)] w-10 text-right">${pct(parte)}</span>
+          </div>
+        </td>
+        <td class="py-2.5 pr-4 text-right mono${apagado}">${fmtInt(c.contatos)}</td>
+        <td class="py-2.5 pr-4 text-right mono ${Number(c.vendas) > 0 ? 'accent-green font-semibold' : apagado}">${fmtInt(c.vendas)}</td>
+        <td class="py-2.5 pr-3 text-right"><span class="conv-chip ${conv > 0 ? 'conv-ok' : 'conv-zero'}">${pct(conv)}</span></td>
       </tr>`;
     }).join('');
     qsa('#cidades-tbody .cidade-row').forEach(tr => {
@@ -1902,6 +1990,7 @@
     renderLeads();
   }
   qs('#cidade-busca').addEventListener('input', renderCidades);
+  qs('#cidades-zeros').addEventListener('click', () => { mostrarCidadesZero = !mostrarCidadesZero; renderCidades(); });
 
   // -------- Cidades por origem do anúncio (Meta Ads x Google Ads) --------
   // Agrupa os leads do período (leadRows, a mesma lista da aba Leads) por cidade
@@ -1985,6 +2074,68 @@
         <td class="py-2 pr-4 text-right mono">${pct(r.leads > 0 ? r.vendas / r.leads : 0)}</td>
         <td class="py-2 text-right mono">${fmtBRL(r.receita)}</td>
       </tr>`).join('');
+  }
+
+  // Leads e vendas por atendente (barras agrupadas, um eixo: as duas são contagens).
+  // Soma as linhas do comparativo por atendente (a mesma pessoa pode ter mais de
+  // uma regional). Todas as atendentes aparecem, mesmo com zero.
+  function renderGraficoAtendentes(rows) {
+    const sec = qs('#graf-atendentes-sec');
+    if (!perfil || !perfil.ve_tudo) { sec.classList.add('hidden'); return; }
+    sec.classList.remove('hidden');
+    const ats = (perfil.atendentes || [1, 2, 3, 4, 5]).slice().sort((a, b) => a - b);
+    const por = new Map(ats.map(n => [n, { leads: 0, vendas: 0 }]));
+    for (const r of rows) {
+      const x = por.get(Number(r.atendente));
+      if (x) { x.leads += Number(r.leads || 0); x.vendas += Number(r.vendas || 0); }
+    }
+    const nomes = ats.map(n => nomeAtendente(n));
+    const leads = ats.map(n => por.get(n).leads);
+    const vendas = ats.map(n => por.get(n).vendas);
+    // Valor em cima de cada barra (rótulo direto; cor de texto, não a da série).
+    const rotulos = {
+      id: 'rotulosBarras',
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        ctx.save();
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillStyle = '#3f3f46';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        chart.data.datasets.forEach((ds, i) => {
+          chart.getDatasetMeta(i).data.forEach((bar, j) => ctx.fillText(fmtInt(ds.data[j]), bar.x, bar.y - 3));
+        });
+        ctx.restore();
+      },
+    };
+    if (atendentesChart) atendentesChart.destroy();
+    atendentesChart = new Chart(qs('#chart-atendentes').getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: nomes,
+        datasets: [
+          { label: 'Leads', data: leads, backgroundColor: '#2f6fb8', borderRadius: 4, borderSkipped: 'bottom', categoryPercentage: 0.34, barPercentage: 0.94, borderColor: '#ffffff', borderWidth: { left: 1, right: 1 } },
+          { label: 'Vendas', data: vendas, backgroundColor: '#16a34a', borderRadius: 4, borderSkipped: 'bottom', categoryPercentage: 0.34, barPercentage: 0.94, borderColor: '#ffffff', borderWidth: { left: 1, right: 1 } },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        layout: { padding: { top: 18 } },
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: {
+            label: c => ' ' + c.dataset.label + ': ' + fmtInt(c.raw),
+            footer: it => { const j = it[0].dataIndex; return 'Conversão: ' + pct(leads[j] > 0 ? vendas[j] / leads[j] : 0); },
+          } },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 12, family: 'Inter' }, color: '#3f3f46' } },
+          y: { beginAtZero: true, grid: { color: '#f1f1f3' }, border: { display: false }, ticks: { precision: 0, font: { size: 10, family: 'Inter' }, color: '#a1a1aa' } },
+        },
+      },
+      plugins: [rotulos],
+    });
   }
 
   function renderDoughnut(canvasId, existing, rows, labelMap) {
@@ -2231,7 +2382,7 @@
     const rows = filteredLeads();
 
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="13" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead nesta janela.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="py-6 text-center text-[color:var(--muted)]">Nenhum lead nesta janela.</td></tr>';
       pager.classList.add('hidden');
       return;
     }
@@ -2246,7 +2397,8 @@
       const cur = statusAtual(l);
       const opts = STATUS_OPTS.map(([v, t]) =>
         `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('');
-      const destaque = cur === 'venda' ? ' accent-green font-semibold'
+      const destaque = cur === 'venda' ? ' st-venda'
+        : cur === 'negociacao' ? ' st-negociacao'
         : cur === 'parou' ? ' status-parou'
         : cur === 'refidelizacao' ? ' status-refidelizacao'
         : cur === 'ja_cliente' ? ' status-cliente'
@@ -2270,20 +2422,34 @@
               data-session="${escapeHtml(l.session_id || '')}">`;
 
     tbody.innerHTML = pageRows.map((l, i) => `
-      <tr class="row-hover border-b border-[color:var(--border)] cursor-pointer" data-idx="${i}">
-        <td class="py-2 pr-4 text-[color:var(--dim)] whitespace-nowrap">${fmtDate(l.updated_at)}</td>
-        <td class="py-2 pr-4">${escapeHtml(l.nome || '—')}${seloRepetido(l)}</td>
-        <td class="py-2 pr-4 mono text-xs">${escapeHtml(l.telefone || l.email || '—')}</td>
-        <td class="py-2 pr-4">${pathBadge(l.viability)}</td>
-        <td class="py-2 pr-4">${statusSelect(l)}</td>
-        <td class="py-2 pr-4">${valueInput(l)}</td>
-        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(regiao(l))}</td>
-        <td class="py-2 pr-4 whitespace-nowrap">${atendenteHtml(l)}</td>
-        <td class="py-2 pr-4 text-center">${l.contact_clicked ? `<span class="accent-green inline-flex">${icon('check', 'icon w-4 h-4')}</span>` : '<span class="text-[color:var(--muted)]">—</span>'}</td>
-        <td class="py-2 pr-4 whitespace-nowrap">${originBadge(l)}</td>
-        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_campaign || '—')}</td>
-        <td class="py-2 pr-4 text-[color:var(--dim)]">${escapeHtml(l.utm_content || '—')}</td>
-        <td class="py-2 text-right">
+      <tr class="lead-row border-b border-[color:var(--border)] cursor-pointer" data-idx="${i}" style="--st:${corStatus(statusAtual(l))}">
+        <td class="py-3 pl-4 pr-3 whitespace-nowrap align-top">
+          <div class="font-medium text-[color:var(--text)]">${quandoDia(l.updated_at)}</div>
+          <div class="text-xs text-[color:var(--muted)] mono">${quandoHora(l.updated_at)}</div>
+        </td>
+        <td class="py-3 pr-3 align-top min-w-[170px]">
+          <div class="font-semibold text-[color:var(--text)] leading-snug">${escapeHtml(l.nome || '—')}${seloRepetido(l)}</div>
+          <div class="mt-0.5 flex items-center gap-1 text-xs text-[color:var(--dim)] mono whitespace-nowrap">${escapeHtml(l.telefone || l.email || '—')}${waLinkLead(l) ? `<a class="wa-lead-ico" href="${escapeHtml(waLinkLead(l))}" target="_blank" rel="noopener" title="Chamar no WhatsApp" aria-label="Chamar no WhatsApp">${WA_SVG}</a>` : ''}</div>
+        </td>
+        <td class="py-3 pr-3 align-top">
+          ${pathBadge(l.viability)}
+          <div class="mt-1 text-[11px] ${l.contact_clicked ? 'accent-green' : 'text-[color:var(--muted)]'} whitespace-nowrap">${l.contact_clicked ? '✓ foi ao WhatsApp' : 'não foi ao WhatsApp'}</div>
+        </td>
+        <td class="py-3 pr-3 align-top">${statusSelect(l)}</td>
+        <td class="py-3 pr-3 align-top">${valueInput(l)}</td>
+        <td class="py-3 pr-3 align-top min-w-[130px]">
+          <div class="text-[color:var(--text)]">${escapeHtml([l.cidade, l.uf].filter(Boolean).join('/') || '—')}</div>
+          ${l.bairro ? `<div class="text-xs text-[color:var(--muted)]">${escapeHtml(l.bairro)}</div>` : ''}
+        </td>
+        <td class="py-3 pr-3 align-top whitespace-nowrap">
+          ${l.atendente ? chipAtendente(l.atendente) : '<span class="text-[color:var(--muted)]">—</span>'}
+          ${REG_PT[l.regional] ? `<div class="mt-1 text-[11px] text-[color:var(--muted)]">${escapeHtml(REG_PT[l.regional])}</div>` : ''}
+        </td>
+        <td class="py-3 pr-3 align-top">
+          ${originBadge(l)}
+          ${l.utm_campaign ? `<div class="mt-1 text-[11px] text-[color:var(--muted)] truncate max-w-[180px]" title="${escapeHtml(l.utm_campaign)}">${escapeHtml(l.utm_campaign)}</div>` : ''}
+        </td>
+        <td class="py-3 pr-3 text-right align-top">
           ${perfil.pode_apagar ? `<button class="lead-del text-[color:var(--muted)] hover:text-red-500 transition-colors px-1.5"
                   data-session="${escapeHtml(l.session_id || '')}"
                   data-nome="${escapeHtml(l.nome || l.email || 'este lead')}"
@@ -2329,6 +2495,8 @@
         saveLead(inp.getAttribute('data-session'), patch);
       });
     });
+    // Ícone do WhatsApp: abre a conversa sem abrir a jornada do lead.
+    qsa('#leads-tbody .wa-lead-ico').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
     // Excluir.
     qsa('#leads-tbody .lead-del').forEach(btn => {
       btn.addEventListener('click', e => {
@@ -2358,6 +2526,8 @@
     ['Caminho',       l => PATH_PT[l.viability] || l.viability],
     ['Status',        l => STATUS_PT[statusAtual(l)]],
     ['Valor',         l => (l.sale_value != null ? String(l.sale_value).replace('.', ',') : '')],
+    ['Rua',           l => l.rua],
+    ['Número',        l => l.numero],
     ['CEP',           l => l.cep],
     ['Bairro',        l => l.bairro],
     ['Cidade',        l => l.cidade],
@@ -2376,6 +2546,41 @@
     ['Repetido',      l => (l.repetido ? textoRepetido(l) : '')],
     ['Session ID',    l => l.session_id],
   ];
+
+  // Chamar o lead no WhatsApp (botão na jornada e ícone na lista): abre a conversa
+  // com uma mensagem inicial pronta, que a atendente pode editar antes de enviar.
+  const WA_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>';
+  // Número no formato do WhatsApp: só dígitos, com 55 na frente quando não tiver.
+  function waNumeroLead(tel) {
+    let d = String(tel || '').replace(/\D/g, '').replace(/^0+/, '');
+    if (d.length < 10) return null;
+    if (!(d.startsWith('55') && d.length >= 12)) d = '55' + d;
+    return d;
+  }
+  function waLinkLead(l) {
+    const num = waNumeroLead(l.telefone);
+    if (!num) return null;
+    const primeiro = String(l.nome || '').trim().split(/\s+/)[0] || '';
+    const quem = perfil && perfil.role === 'atendente' && perfil.nome ? perfil.nome + ', ' : '';
+    const msg = 'Olá' + (primeiro ? ', ' + primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase() : '') + '! Aqui é ' + quem + 'da Mottanet. Vi que você verificou a cobertura de fibra no nosso site.';
+    return 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg);
+  }
+
+  // Endereço digitado pelo lead (gravado desde 07/11/2026; leads anteriores não têm).
+  const enderecoLead = l => [l.rua, l.numero].filter(Boolean).join(', ');
+  // "Rua Cidade de Caçador, 120 · Cidade Industrial, Curitiba/PR"
+  const enderecoCompleto = l => {
+    const local = [l.bairro, [l.cidade, l.uf].filter(Boolean).join('/')].filter(Boolean).join(', ');
+    return [enderecoLead(l), local].filter(Boolean).join(' · ');
+  };
+  // De onde veio a localização que decidiu a distância até a rede (só administrador).
+  const GEO_FONTE_PT = {
+    endereco_numero: 'Endereço com número, localizado no mapa',
+    endereco_rua: 'Rua localizada no mapa (sem o número exato)',
+    cep: 'Coordenada do CEP',
+    bairro: 'Centro do bairro (aproximado)',
+    sem: 'Sem localização (consultor confere)',
+  };
 
   // "Mesma pessoa em 2 envios (também com Fernanda)" — usado no selo, na jornada e no CSV.
   function textoRepetido(l) {
@@ -2638,7 +2843,9 @@
       grupo('Contato', [
         kv('Nome', escapeHtml(l.nome || '—')),
         kv('E-mail', escapeHtml(l.email || '—')),
-        kv('Telefone', escapeHtml(l.telefone || '—')),
+        kv('Telefone', escapeHtml(l.telefone || '—') + (waLinkLead(l)
+          ? ` <a class="btn-wa-lead" href="${escapeHtml(waLinkLead(l))}" target="_blank" rel="noopener" title="Abrir conversa no WhatsApp">${WA_SVG} Chamar no WhatsApp</a>` : '')),
+        kv('Endereço', escapeHtml(enderecoCompleto(l) || '—')),
         ...(l.repetido ? [kv('Repetido', '<span class="badge badge-repetido">repetido</span> <span class="text-xs text-[color:var(--dim)]">' + escapeHtml(textoRepetido(l)) + '</span>')] : []),
       ]),
       grupo('Comercial', [
@@ -2650,11 +2857,13 @@
         kv('Distância da rede', dist),
         kv('Foi pro WhatsApp', l.contact_clicked ? 'Sim' : 'Não'),
       ]),
-      grupo('Respostas do quiz', [
+      // A página nova (06/11/2026) não tem as perguntas: sem respostas, a seção some.
+      (l.uso || l.tipo) ? grupo('Respostas do quiz', [
         kv('Uso', escapeHtml(USO_PT[l.uso] || l.uso || '—')),
         kv('Tipo', escapeHtml(TIPO_PT[l.tipo] || l.tipo || '—')),
-      ]),
+      ]) : '',
       grupo('Região', [
+        ...(perfil.role === 'admin' && l.geo_fonte ? [kv('Localização usada', escapeHtml(GEO_FONTE_PT[l.geo_fonte] || l.geo_fonte))] : []),
         kv('Bairro', escapeHtml(l.bairro || '—')),
         kv('Cidade/UF', escapeHtml([l.cidade, l.uf].filter(Boolean).join('/') || '—')),
         kv('CEP', escapeHtml(l.cep || '—')),
@@ -2827,11 +3036,15 @@
 
   // Atalhos de mês (calendário): "Este mês" = dia 1º até hoje; "Mês passado" =
   // do dia 1º ao último dia. Usam from/to, como o período personalizado.
-  qsa('#range-picker .range-btn[data-mes]').forEach(btn => {
+  qsa('#range-picker .range-btn[data-mes], #range-picker .range-btn[data-dia]').forEach(btn => {
     btn.addEventListener('click', () => {
       const hoje = new Date();
       let ini, fim;
-      if (btn.getAttribute('data-mes') === 'anterior') {
+      if (btn.hasAttribute('data-dia')) {
+        // Hoje / Ontem: o dia do calendário (from = to).
+        ini = btn.getAttribute('data-dia') === 'ontem' ? new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1) : hoje;
+        fim = ini;
+      } else if (btn.getAttribute('data-mes') === 'anterior') {
         ini = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
         fim = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
       } else {

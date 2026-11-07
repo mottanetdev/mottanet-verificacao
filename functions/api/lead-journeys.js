@@ -36,7 +36,7 @@ export async function onRequestGet(context) {
   // migration ainda não foi aplicada, fazemos fallback para NULL — o painel
   // continua carregando os leads normalmente (status no default, valor vazio),
   // sem 500. As colunas ativam sozinhas assim que a migration rodar.
-  const query = withSale => `
+  const query = (withSale, withEnd) => `
       SELECT
         fp.session_id,
         fp.created_at,
@@ -57,6 +57,7 @@ export async function onRequestGet(context) {
         fp.regional,
         fp.atendente,
         fp.venda_em,
+        ${withEnd ? 'fp.rua, fp.numero, fp.geo_fonte,' : 'NULL AS rua, NULL AS numero, NULL AS geo_fonte,'}
         s.utm_source,
         s.utm_medium,
         s.utm_campaign,
@@ -78,11 +79,16 @@ export async function onRequestGet(context) {
   try {
     const binds = [since, until, ...esc.binds, ...cursorBinds, limit];
     let rows;
+    // Colunas opcionais: endereço (migration 0025) e pipeline comercial (0018).
+    // Se ainda não existirem no banco, cai para a consulta sem elas.
     try {
-      rows = await env.DB.prepare(query(true)).bind(...binds).all();
+      rows = await env.DB.prepare(query(true, true)).bind(...binds).all();
     } catch (_) {
-      // Provável "no such column: fp.status" (migration 0018 ainda não aplicada).
-      rows = await env.DB.prepare(query(false)).bind(...binds).all();
+      try {
+        rows = await env.DB.prepare(query(true, false)).bind(...binds).all();
+      } catch (__) {
+        rows = await env.DB.prepare(query(false, false)).bind(...binds).all();
+      }
     }
     // `cidade_chave` = mesma chave de /api/funnel-stats (cidades), para o painel
     // filtrar a lista ao clicar numa cidade mesmo com grafias diferentes.

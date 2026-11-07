@@ -154,7 +154,15 @@ export async function onRequestGet({ request, env }) {
 
     // Alcance e frequência do período (Meta, na hora; sem token/erro = sem a coluna).
     const alcance = plataforma === 'google' || leve ? null : await alcanceMeta(env, dIni, dFim);
-    const linhas = montarLinhas(gastos, leads);
+    // Nome das campanhas do Google pelo ID, de todo o histórico: lead de campanha
+    // sem gasto no período aparece com o nome ("P MAX / CURITIBA / OUTUBRO") e não
+    // como "Campanha 24301078203".
+    let nomesGoogle = new Map();
+    try {
+      const nr = (await env.DB.prepare("SELECT campaign_id, MAX(campaign_name) AS n FROM ad_spend WHERE platform = 'google' GROUP BY campaign_id").all()).results || [];
+      nomesGoogle = new Map(nr.filter(r => r.n).map(r => [String(r.campaign_id), r.n]));
+    } catch (_) { /* sem nomes: mostra o ID */ }
+    const linhas = montarLinhas(gastos, leads, nomesGoogle);
     if (alcance) {
       for (const l of linhas) {
         const a = l.plataforma === 'Meta' && l.campaign_id ? alcance.campanhas.get(String(l.campaign_id)) : null;
@@ -216,7 +224,7 @@ function origem(l) {
   return 'outras';
 }
 
-function montarLinhas(gastos, leads) {
+function montarLinhas(gastos, leads, nomesGoogle = new Map()) {
   const linhas = new Map();
   const nova = (k, base) => {
     if (!linhas.has(k)) {
@@ -255,7 +263,8 @@ function montarLinhas(gastos, leads) {
       const contNum = /^\d+$/.test(String(ld.cont || ''));
       const id = campNum ? String(ld.camp) : (contNum ? String(ld.cont) : null);
       k = id ? 'google:' + id : 'google:nome:' + chaveNome(ld.camp);
-      const rotulo = campNum ? 'Campanha ' + id : (ld.camp ? decodeURIComponentSeguro(ld.camp) : '(sem nome de campanha)');
+      const rotulo = id && nomesGoogle.has(id) ? nomesGoogle.get(id) + ' (sem gasto no período)'
+        : campNum ? 'Campanha ' + id : (ld.camp ? decodeURIComponentSeguro(ld.camp) : '(sem nome de campanha)');
       base = { plataforma: 'Google', campanha: rotulo, campaign_id: id };
     } else if (o === 'meta_organico') {
       k = 'meta:organico';

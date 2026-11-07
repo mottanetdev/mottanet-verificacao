@@ -1566,8 +1566,8 @@
       : '';
     qs('#camp-hero').innerHTML =
       card('#f7922d', '#fff4e8', ICO.gasto, 'Investimento', temGasto ? fmtBRL(t.gasto) : '—', deltaHtml(temGasto ? t.gasto : null, a.gasto, null), subGasto) +
-      card('#04478f', '#e7eff9', ICO.leads, 'Leads', fmtInt(t.leadsPagos), deltaHtml(t.leadsPagos, a.leadsPagos, true),
-        outras > 0 ? '+ ' + fmtInt(outras) + ' de outras origens (total ' + fmtInt(t.leads) + ')' : 'leads do painel vindos de campanhas com gasto') +
+      card('#04478f', '#e7eff9', ICO.leads, 'Leads das campanhas', fmtInt(t.leadsPagos), deltaHtml(t.leadsPagos, a.leadsPagos, true),
+        outras > 0 ? '+ ' + fmtInt(outras) + ' sem campanha paga (orgânico, sem UTM) · total ' + fmtInt(t.leads) + ', igual à aba Leads' : 'todos os ' + fmtInt(t.leads) + ' leads do período vieram de campanhas com gasto') +
       card('#4338ca', '#e0e7ff', ICO.cpl, 'Custo por lead', fmtBRLouTraco(cpl), deltaHtml(cpl, cplA, false),
         'com cobertura: ' + fmtBRLouTraco(cplCob)) +
       card('#15803d', '#dcfce7', ICO.cob, 'Com cobertura', fmtInt(t.cobPagos), deltaHtml(t.cobPagos, a.cobPagos, true),

@@ -55,14 +55,21 @@ for (const per of PERIODOS) {
     conf('Campanhas: gráfico diário = tabela (gasto)', soma(cp.diario, 'gasto'), soma(cp.linhas, 'gasto'));
   }
 
+  // Uma senha pode abrir mais de um painel (ex.: Giovanna, 3 + 5): confere cada
+  // senha uma vez, contra todos os painéis que ela abre.
   let somaAt = 0;
+  const porSenha = new Map();
   for (const [n, key] of Object.entries(C.atendentes || {})) {
     if (!key) continue;
+    porSenha.set(key, [...(porSenha.get(key) || []), n]);
+  }
+  for (const [key, ns] of porSenha) {
+    const rotulo = 'atendente ' + ns.join('+');
     const fa = await get('funnel-stats', key, per);
     const La = await todosLeads(C.base, key, per);
-    conf(`  atendente ${n}: Indicadores = lista dela`, fa.leads_total, La.length);
-    conf(`  atendente ${n}: lista dela = leads dela na Gestão`, La.length, L.filter(l => String(l.atendente) === n).length);
-    conf(`  atendente ${n}: nenhum lead de outra atendente`, La.filter(l => String(l.atendente) !== n).length, 0);
+    conf(`  ${rotulo}: Indicadores = lista dela`, fa.leads_total, La.length);
+    conf(`  ${rotulo}: lista dela = leads dela na Gestão`, La.length, L.filter(l => ns.includes(String(l.atendente))).length);
+    conf(`  ${rotulo}: nenhum lead de outra atendente`, La.filter(l => !ns.includes(String(l.atendente))).length, 0);
     somaAt += La.length;
   }
   const semAt = L.filter(l => !l.atendente);

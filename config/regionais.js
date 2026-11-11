@@ -18,9 +18,12 @@
 export const ATENDENTES = {
   1: { nome: 'Amanda',   regional: 'r1',       wa: '5515935010031' },
   2: { nome: 'Taiane',   regional: 'r2',       wa: '5542935050500' },
-  3: { nome: 'Fernanda', regional: 'r2',       wa: '5541935004300' },
-  4: { nome: 'Maria',    regional: 'r3',       wa: '5543935050230' },
-  5: { nome: 'Giovanna', regional: 'curitiba', wa: '5541935004196' },
+  // Troca de equipe (11/11/2026): Maria saiu; Fernanda assumiu o painel 4 (R3) e
+  // Giovanna o painel 3 (R2), ficando também com Curitiba (painel 5). Os números
+  // de WhatsApp e o histórico de leads ficam com o PAINEL, não com a pessoa.
+  3: { nome: 'Giovanna R2',       regional: 'r2',       wa: '5541935004300' },
+  4: { nome: 'Fernanda',          regional: 'r3',       wa: '5543935050230' },
+  5: { nome: 'Giovanna Curitiba', regional: 'curitiba', wa: '5541935004196' },
 };
 
 // Rodízio: regionais em que mais de uma atendente divide os leads em ordem (um
@@ -28,9 +31,26 @@ export const ATENDENTES = {
 // valor = atendentes do grupo. A atendente e o WhatsApp de cada cidade em CIDADES
 // continuam valendo como PADRÃO (quando todas do grupo estão pausadas) e para
 // leads antigos. A vez e a pausa ficam no banco (tabela rodizio_atendentes).
-export const RODIZIOS = {
-  r2: [2, 3],
-};
+// Sem rodízio desde a troca de equipe de 11/11/2026: cada cidade da R2 tem dona
+// fixa (lista CIDADES abaixo). Para voltar a ter rodízio, ponha o grupo aqui.
+export const RODIZIOS = {};
+
+// Rodízios que existiram e foram desligados. Os leads distribuídos por eles
+// (criados ANTES de `ate`) podem estar com qualquer atendente do grupo; o alerta
+// automático e a auditoria aceitam isso em vez de acusar "atendente errada".
+export const RODIZIOS_ENCERRADOS = [
+  { regional: 'r2', membros: [2, 3], ate: Math.floor(Date.parse('2026-11-11T11:41:00-03:00') / 1000) },
+];
+
+// Atendentes que podem ter ficado com um lead dessa cidade (resultado do
+// resolver), considerando quando ele chegou. Usado só para conferência.
+export function donosPermitidos(r, criadoEm) {
+  const base = r.rodizio && RODIZIOS[r.rodizio] ? RODIZIOS[r.rodizio] : [r.atendente];
+  const antigos = RODIZIOS_ENCERRADOS
+    .filter(x => x.regional === r.regional && Number(criadoEm) > 0 && Number(criadoEm) < x.ate)
+    .flatMap(x => x.membros);
+  return [...new Set([...base, ...antigos])];
+}
 
 // Diretor responsável por cada regional (relatório de investimento da aba
 // Campanhas). Um diretor pode ter mais de uma regional.
@@ -63,12 +83,12 @@ const CIDADES = {
     PR: ['Santana do Itararé', 'Salto do Itararé'],
   },
   2: {
-    PR: ['Teixeira Soares', 'Piraí do Sul', 'Ivaí', 'Irati', 'Imbituva',
+    PR: ['Piraí do Sul', 'Ivaí', 'Irati', 'Imbituva',
          'Fernandes Pinheiro', 'Castro', 'Carambeí', 'Ouro Verde do Oeste',
          'Doutor Ulysses', 'Jaguariaíva', 'Sengés'],
   },
   3: {
-    PR: ['Porto Amazonas', 'Balsa Nova', 'Palmeira', 'Araucária'],
+    PR: ['Porto Amazonas', 'Balsa Nova', 'Palmeira', 'Araucária', 'Teixeira Soares'],
   },
   4: {
     PR: ['Pinhalão', 'Wenceslau Braz', 'Tomazina', 'Telêmaco Borba', 'Siqueira Campos',

@@ -10,9 +10,12 @@
 //   gestao     — painel completo de gestão (diretoria): tudo do marketing MAIS a
 //                aba Campanhas (investimento, custo por lead, diretores). NÃO apaga.
 //   atendente  — vê só os leads atribuídos a ela (atendente 1..5); não apaga.
+//                Uma pessoa pode cuidar de mais de um painel (ex.: Giovanna, R2 e
+//                Curitiba): "atendentes":[3,5] numa senha só — vê os dois juntos.
 //
 // Senhas de marketing e atendentes vêm do secret DASH_KEYS (JSON), no Cloudflare:
 //   {"<senha>": {"role":"atendente","atendente":2,"nome":"Atendente 2"},
+//    "<senha>": {"role":"atendente","atendentes":[3,5],"nome":"Giovanna"},
 //    "<senha>": {"role":"marketing","nome":"Marketing"},
 //    "<senha>": {"role":"gestao","nome":"Gestão"}}
 // O filtro é SEMPRE aplicado no servidor (escopo()); esconder coisas na tela não
@@ -39,9 +42,15 @@ function perfisConfigurados(env) {
           perfis.push({ key, role: 'marketing', nome: p.nome || 'Marketing' });
         } else if (p.role === 'gestao') {
           perfis.push({ key, role: 'gestao', nome: p.nome || 'Gestão' });
-        } else if (p.role === 'atendente' && ATENDENTES[p.atendente]) {
-          // Nome vem de config/regionais.js (fonte única), não do secret.
-          perfis.push({ key, role: 'atendente', atendente: Number(p.atendente), nome: ATENDENTES[p.atendente].nome });
+        } else if (p.role === 'atendente') {
+          // Um painel ("atendente": 2) ou vários da mesma pessoa ("atendentes": [3, 5]).
+          // Qualquer número inválido invalida a senha inteira (nunca abre a mais).
+          const lista = Array.isArray(p.atendentes) ? p.atendentes.map(Number) : [Number(p.atendente)];
+          const ats = [...new Set(lista)];
+          if (!ats.length || !ats.every(n => ATENDENTES[n])) continue;
+          // Nome vem de config/regionais.js (fonte única); com vários painéis, do secret.
+          const nome = ats.length === 1 ? ATENDENTES[ats[0]].nome : (p.nome || ats.map(n => ATENDENTES[n].nome).join(' + '));
+          perfis.push({ key, role: 'atendente', atendente: ats[0], atendentes: ats, nome });
         }
       }
     } catch (_) {
@@ -83,7 +92,11 @@ export function exigir(env, key, { veTudo = false, soAdmin = false, veCampanhas 
 export function escopo(perfil, url, p = 'fp.') {
   const partes = [];
   const binds = [];
-  if (perfil.role === 'atendente') { partes.push(`${p}atendente = ?`); binds.push(perfil.atendente); }
+  if (perfil.role === 'atendente') {
+    const ats = perfil.atendentes || [perfil.atendente];
+    partes.push(`${p}atendente IN (${ats.map(() => '?').join(', ')})`);
+    binds.push(...ats);
+  }
   if (url) {
     const reg = url.searchParams.get('regional');
     if (reg && REGIONAIS_FILTRO.has(reg)) { partes.push(`${p}regional = ?`); binds.push(reg); }
@@ -98,7 +111,7 @@ export function escopo(perfil, url, p = 'fp.') {
 export function permite(perfil, url, item) {
   // Cidade de regional com rodízio não tem dona única: pertence a todas do grupo.
   const donos = item.rodizio && RODIZIOS[item.rodizio] ? RODIZIOS[item.rodizio] : [item.atendente];
-  if (perfil.role === 'atendente' && !donos.includes(perfil.atendente)) return false;
+  if (perfil.role === 'atendente' && !donos.some(d => (perfil.atendentes || [perfil.atendente]).includes(d))) return false;
   if (url) {
     const reg = url.searchParams.get('regional');
     if (reg && REGIONAIS_FILTRO.has(reg) && item.regional !== reg) return false;
@@ -111,13 +124,17 @@ export function permite(perfil, url, item) {
 // O que o painel pode saber sobre quem está logado (sem a senha).
 export function perfilPublico(perfil) {
   let atendentes = Object.keys(ATENDENTES).map(Number);
-  if (perfil.role === 'atendente') atendentes = [perfil.atendente];
+  if (perfil.role === 'atendente') atendentes = perfil.atendentes || [perfil.atendente];
+  const regionais = perfil.role === 'atendente' ? [...new Set(atendentes.map(n => ATENDENTES[n].regional))] : [];
   return {
     role: perfil.role,
     nome: perfil.nome,
-    atendente: perfil.atendente || null,
-    // Regional da atendente (o painel de Curitiba tem layout próprio).
-    regional: perfil.role === 'atendente' ? ATENDENTES[perfil.atendente].regional : null,
+    // Um painel só: o número dele. Vários (mesma pessoa): null — ver `atendentes`.
+    atendente: perfil.role === 'atendente' && atendentes.length === 1 ? atendentes[0] : null,
+    // Regional da atendente (o painel de Curitiba tem layout próprio). Com vários
+    // painéis de regionais diferentes: null — ver `regionais`.
+    regional: regionais.length === 1 ? regionais[0] : null,
+    regionais,
     atendentes,
     // Nome de cada atendente visível ao perfil, para o painel mostrar "Amanda"
     // em vez de "Atendente 1" (coluna, filtros, comparativo, CSV).

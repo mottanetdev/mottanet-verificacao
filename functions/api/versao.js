@@ -31,7 +31,19 @@ export async function onRequestGet({ request, env }) {
          AND fp.created_at >= ?
          AND fp.created_at <  ?${esc.and}
     `).bind(STATUS_LISTA, since, until, ...esc.binds).first();
-    return resposta({ versao: `${r.n}:${r.u}:${r.v}:${r.s}` });
+    // Venda marcada HOJE de um lead que chegou antes do período: não aparece na
+    // consulta acima, mas muda o gráfico "vendas por atendente" (data da venda).
+    let vs = '';
+    try {
+      const v = await env.DB.prepare(`
+        SELECT COUNT(*) AS n, COALESCE(MAX(fp.venda_em), 0) AS m, TOTAL(fp.sale_value) AS t
+          FROM funnel_progress fp
+         WHERE fp.is_bot = 0 AND fp.lead_submitted = 1 AND fp.status = 'venda'
+           AND fp.venda_em >= ? AND fp.venda_em < ?${esc.and}
+      `).bind(since, until, ...esc.binds).first();
+      vs = `:${v.n}:${v.m}:${v.t}`;
+    } catch (_) { vs = ''; }
+    return resposta({ versao: `${r.n}:${r.u}:${r.v}:${r.s}${vs}` });
   } catch (err) {
     return resposta({ error: err.message }, 500);
   }

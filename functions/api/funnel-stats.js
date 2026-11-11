@@ -104,13 +104,39 @@ export async function onRequestGet(context) {
       GROUP BY cidade, uf, regional, atendente
     `).bind(since, until, ...esc.binds).all();
 
-    return json(montarPayload({
-      days, from, to,
-      porDia,
-      porResposta,
-      porBairro: porBairro.results || [],
-      cidades: montarCidades(porCidade.results || [], perfil, url),
-    }));
+    // ---- 5. Vendas pela DATA DA VENDA, por atendente (gráfico de barras).
+    // O resto do painel conta vendas pela data de chegada do lead; aqui a
+    // pergunta é "quanto cada uma vendeu no período", então uma venda fechada
+    // hoje de um lead da semana passada entra hoje. Só lê linhas de lead
+    // (índice parcial). Vendas antigas sem venda_em (antes da 0019) caem na data
+    // de chegada. Se falhar, o gráfico volta a usar o comparativo.
+    let vendasPorData = null;
+    try {
+      const v = await env.DB.prepare(`
+        SELECT atendente,
+               COUNT(*)                     AS vendas,
+               COALESCE(SUM(sale_value), 0) AS receita
+        FROM funnel_progress
+        WHERE is_bot = 0 AND lead_submitted = 1 AND status = 'venda'
+          AND COALESCE(venda_em, created_at) >= ? AND COALESCE(venda_em, created_at) < ?${esc.and}
+        GROUP BY atendente
+      `).bind(since, until, ...esc.binds).all();
+      vendasPorData = (v.results || []).map(r => ({
+        atendente: r.atendente, vendas: Number(r.vendas || 0),
+        receita: Math.round(Number(r.receita || 0) * 100) / 100,
+      }));
+    } catch (_) { vendasPorData = null; }
+
+    return json({
+      ...montarPayload({
+        days, from, to,
+        porDia,
+        porResposta,
+        porBairro: porBairro.results || [],
+        cidades: montarCidades(porCidade.results || [], perfil, url),
+      }),
+      vendas_por_data: vendasPorData,
+    });
   } catch (err) {
     return json({ error: err.message }, 500);
   }

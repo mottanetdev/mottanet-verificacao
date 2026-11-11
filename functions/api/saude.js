@@ -24,7 +24,7 @@ import { exigir, resposta } from './_auth.js';
 import { timingSafeEqual } from '../webhook/_utils.js';
 import { sincronizarMeta, metaConfigurado } from './_sync-meta.js';
 import { atualizarCambio } from './_cambio.js';
-import { resolver, RODIZIOS } from '../../config/regionais.js';
+import { resolver, donosPermitidos } from '../../config/regionais.js';
 
 const H = 3600;
 const VIAVEIS = new Set(['hot', 'warm', 'manual']);
@@ -82,7 +82,7 @@ export async function onRequestGet({ request, env }) {
 
     // 4) Atendente x regra da cidade, últimos 7 dias
     const leads7 = (await env.DB.prepare(`
-      SELECT cidade, uf, regional, atendente FROM funnel_progress
+      SELECT cidade, uf, regional, atendente, created_at FROM funnel_progress
        WHERE lead_submitted = 1 AND is_bot = 0 AND created_at >= ?
     `).bind(agora - 7 * 24 * H).all()).results || [];
     let semAtendente = 0, foraDaRegra = 0;
@@ -90,7 +90,7 @@ export async function onRequestGet({ request, env }) {
       const r = l.cidade ? resolver(l.cidade, l.uf) : null;
       if (l.regional && l.regional !== 'fora' && !l.atendente) { semAtendente++; continue; }
       if (!r || r.regional === 'fora' || !l.atendente) continue;
-      const donos = r.rodizio && RODIZIOS[r.rodizio] ? RODIZIOS[r.rodizio] : [r.atendente];
+      const donos = donosPermitidos(r, l.created_at);
       if (l.regional !== r.regional || !donos.includes(Number(l.atendente))) foraDaRegra++;
     }
     resumo.leads_7d = leads7.length;

@@ -25,7 +25,8 @@ for (const l of L) {
   const reg = r ? r.regional : 'fora';
   let ok = l.regional === reg;
   if (ok && r && reg !== 'fora') {
-    const donos = r.rodizio && cfg.RODIZIOS[r.rodizio] ? cfg.RODIZIOS[r.rodizio] : [r.atendente];
+    const donos = cfg.donosPermitidos ? cfg.donosPermitidos(r, l.created_at)
+      : (r.rodizio && cfg.RODIZIOS[r.rodizio] ? cfg.RODIZIOS[r.rodizio] : [r.atendente]);
     ok = donos.includes(Number(l.atendente));
   }
   if (ok && reg === 'fora') ok = !l.atendente;

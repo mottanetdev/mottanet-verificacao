@@ -2570,7 +2570,7 @@
     ['Quando',        l => new Date(Number(l.updated_at) * 1000).toLocaleString('pt-BR')],
     ['Nome',          l => l.nome],
     ['E-mail',        l => l.email],
-    ['Telefone',      l => l.telefone],
+    ['Telefone',      l => telefoneCsv(l.telefone)],
     ['Caminho',       l => PATH_PT[l.viability] || l.viability],
     ['Status',        l => STATUS_PT[statusAtual(l)]],
     ['Valor',         l => (l.sale_value != null ? String(l.sale_value).replace('.', ',') : '')],
@@ -2635,6 +2635,20 @@
     if (!l.repetido) return '';
     const outras = (l.repetido.atendentes || []).map(n => nomeAtendente(n)).filter(Boolean);
     return 'Mesma pessoa (telefone ou e-mail) em ' + l.repetido.vezes + ' envios nos últimos 120 dias' + (outras.length ? ' — também com ' + outras.join(', ') : '');
+  }
+
+  // Telefone para a planilha. O lead digita de qualquer jeito ("+5543999336677",
+  // "43999336677", "(43) 99933-6677"…) e o Excel lê o que é só número, ou começa
+  // com "+", como número: mostra 5,54E+12 e perde dígitos. Padroniza em
+  // "(43) 99933-6677", que o Excel mantém como texto. O que não reconhecer (nem 10
+  // nem 11 dígitos depois de tirar o 55) sai intacto, forçado como texto.
+  function telefoneCsv(tel) {
+    const bruto = String(tel == null ? '' : tel).trim();
+    if (!bruto) return '';
+    let d = bruto.replace(/\D/g, '').replace(/^0+/, '');
+    if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+    if (d.length === 10 || d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length - 4) + '-' + d.slice(-4);
+    return /^[+=@-]|^\d+$/.test(bruto) ? '="' + bruto.replace(/"/g, '') + '"' : bruto;
   }
 
   const csvCell = v => {

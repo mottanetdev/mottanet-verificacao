@@ -257,18 +257,22 @@
         <div class="card p-4">
           <div class="kpi-label">Leads no período</div>
           <div class="kpi-value-sm mt-1" id="kpi2-leads">—</div>
+          <div class="kpi-hint mt-1">Deixaram os dados</div>
         </div>
         <div class="card p-4">
-          <div class="kpi-label">Qualificados</div>
+          <div class="kpi-label">Cobertura confirmada</div>
           <div class="kpi-value-sm accent-green mt-1" id="kpi2-qual">—</div>
+          <div class="kpi-hint mt-1">Até 150 m da rede ou cidade atendida</div>
         </div>
         <div class="card p-4">
-          <div class="kpi-label">Em negociação</div>
+          <div class="kpi-label">Análise de viabilidade</div>
           <div class="kpi-value-sm accent-amber mt-1" id="kpi2-negoc">—</div>
+          <div class="kpi-hint mt-1">A vendedora confere a instalação</div>
         </div>
         <div class="card p-4">
           <div class="kpi-label">Vendas</div>
           <div class="kpi-value-sm accent-green mt-1" id="kpi2-vendas">—</div>
+          <div class="kpi-hint mt-1">Dos leads que chegaram no período</div>
         </div>
       </section>
 
@@ -370,8 +374,8 @@
             <select id="lead-path-filter" class="border border-[color:var(--border)] rounded-lg px-2 py-1 text-sm bg-[color:var(--card)] text-[color:var(--text)]">
               <option value="all">Todos</option>
               <optgroup label="Caminho do quiz">
-                <option value="hot">Qualificado</option>
-                <option value="warm">Negociação</option>
+                <option value="hot">Cobertura confirmada</option>
+                <option value="warm">Análise de viabilidade</option>
                 <option value="cold">Inviabilidade + Motta Sim</option>
               </optgroup>
               <optgroup label="Status comercial">
@@ -411,10 +415,10 @@
           <span class="font-semibold w-16">Caminho</span>
           <span id="export-path" class="flex items-center gap-3 flex-wrap">
             <label class="flex items-center gap-1 cursor-pointer">
-              <input type="checkbox" class="export-cam" value="hot" checked> Qualificado <span class="mono text-[color:var(--muted)]" data-count="hot"></span>
+              <input type="checkbox" class="export-cam" value="hot" checked> Cobertura confirmada <span class="mono text-[color:var(--muted)]" data-count="hot"></span>
             </label>
             <label class="flex items-center gap-1 cursor-pointer">
-              <input type="checkbox" class="export-cam" value="warm" checked> Negociação <span class="mono text-[color:var(--muted)]" data-count="warm"></span>
+              <input type="checkbox" class="export-cam" value="warm" checked> Análise de viabilidade <span class="mono text-[color:var(--muted)]" data-count="warm"></span>
             </label>
             <label class="flex items-center gap-1 cursor-pointer">
               <input type="checkbox" class="export-cam" value="cold" checked> Inviabilidade + Motta Sim <span class="mono text-[color:var(--muted)]" data-count="cold"></span>
@@ -560,14 +564,14 @@
           <div class="kpi-hint mt-1">Deixaram os dados</div>
         </div>
         <div class="card p-5">
-          <div class="kpi-label">Qualificado</div>
+          <div class="kpi-label">Cobertura confirmada</div>
           <div class="kpi-value accent-green mt-1" id="kpi-qual">—</div>
-          <div class="kpi-hint mt-1">Dentro da área grátis</div>
+          <div class="kpi-hint mt-1">Até 150 m da rede ou cidade atendida</div>
         </div>
         <div class="card p-5">
-          <div class="kpi-label">Negociação</div>
+          <div class="kpi-label">Análise de viabilidade</div>
           <div class="kpi-value accent-amber mt-1" id="kpi-negoc">—</div>
-          <div class="kpi-hint mt-1">Fora da área grátis</div>
+          <div class="kpi-hint mt-1">A vendedora confere a instalação</div>
         </div>
         <div class="card p-5">
           <div class="kpi-label">Inviabilidade + Motta Sim</div>
@@ -583,9 +587,9 @@
           <div class="kpi-hint mt-1">Leads / visitantes</div>
         </div>
         <div class="card p-5">
-          <div class="kpi-label">Qualificação</div>
+          <div class="kpi-label">Taxa de cobertura</div>
           <div class="kpi-value mt-1" id="kpi-taxa-qual">—</div>
-          <div class="kpi-hint mt-1">Qualificados / leads</div>
+          <div class="kpi-hint mt-1">Cobertura confirmada / leads</div>
         </div>
         <div class="card p-5">
           <div class="kpi-label">Fechamento</div>
@@ -1168,7 +1172,7 @@
 
   const USO_PT  = { jogos: 'Jogos', trabalho: 'Trabalho', streaming: 'Streaming', geral: 'Uso geral' };
   const TIPO_PT = { residencial: 'Residencial', empresarial: 'Empresarial' };
-  const VIAB_PT = { hot: 'Viável (HOT)', warm: 'Quase (WARM)', cold: 'Sem cobertura', manual: 'Manual' };
+  const VIAB_PT = { hot: 'Cobertura confirmada', warm: 'Análise de viabilidade', cold: 'Sem cobertura', manual: 'Manual' };
   const REG_PT = { curitiba: 'Curitiba', r1: 'R1', r2: 'R2', r3: 'R3', fora: 'Fora de área' };
   // Nome da atendente (vem de /api/me, que lê config/regionais.js).
   const nomeAtendente = n => (perfil && perfil.nomes_atendentes && perfil.nomes_atendentes[n]) || ('Atendente ' + n);
@@ -2251,8 +2255,8 @@
   // banco continua hot/warm/cold/manual — aqui é só apresentação, e é a mesma
   // fonte usada pelo badge da tabela e pela exportação CSV.
   const PATH_PT = {
-    hot:    'Qualificado',
-    warm:   'Negociação',
+    hot:    'Cobertura confirmada',
+    warm:   'Análise de viabilidade',
     cold:   'Inviabilidade + Motta Sim',
     manual: 'Manual',
   };

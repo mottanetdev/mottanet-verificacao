@@ -4142,7 +4142,8 @@
           var coords = feat && feat.geometry && feat.geometry.coordinates;
           if (coords) {
             var lon = parseFloat(coords[0]), lat = parseFloat(coords[1]);
-            if (!isNaN(lat) && !isNaN(lon) && mesmaCidade(feat)) {
+            var ruaAchada = (feat.properties && (feat.properties.street || feat.properties.name)) || '';
+            if (!isNaN(lat) && !isNaN(lon) && mesmaCidade(feat) && mesmaRua(rua, ruaAchada)) {
               R.lat = lat;
               R.lon = lon;
               R.geoFonte = (feat.properties && feat.properties.housenumber) ? 'endereco_numero' : 'endereco_rua';
@@ -4152,6 +4153,38 @@
           callback();
         })
         .catch(function () { callback(); });
+    }
+
+    // A rua que o mapa devolveu é a rua digitada? (25/11/2026: o mapa não conhecia a
+    // "Rua São Macário" e devolveu a "Rua São Brás, 85", outra rua; a página mediu a
+    // distância dela e disse "cobertura confirmada" para um endereço que não era o do
+    // cliente.) Compara as palavras que diferenciam a rua (sem "rua", "são", "de",
+    // títulos...), aceitando 1 letra de diferença em palavras longas (erro de digitação).
+    // Sem palavra que diferencie ("Rua A", "Rua 10"), não dá para julgar: aceita.
+    var RUA_GENERICAS = ' rua r av avenida travessa tv trav alameda al rodovia rod estrada est praca pca largo via servidao de da do das dos e o a sao santa santo sta sto dr doutor dra prof professor professora profa padre pe gen general cel coronel cap capitao pres presidente eng engenheiro ver vereador marechal mal tenente ten sargento sgt dom frei irma irmao monsenhor ';
+    function palavrasDaRua(s) {
+      return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/)
+        .filter(function (w) { return w.length >= 3 && !/^\d+$/.test(w) && RUA_GENERICAS.indexOf(' ' + w + ' ') < 0; });
+    }
+    function quaseIgual(a, b) {
+      if (a === b) return true;
+      if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+      var i = 0, j = 0, dif = 0;
+      while (i < a.length && j < b.length) {
+        if (a[i] === b[j]) { i++; j++; continue; }
+        if (++dif > 1) return false;
+        if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+      }
+      return dif + (a.length - i) + (b.length - j) <= 1;
+    }
+    function mesmaRua(digitada, achada) {
+      var a = palavrasDaRua(digitada), b = palavrasDaRua(achada);
+      if (!a.length || !b.length) return true;
+      // Todas as palavras do nome mais curto precisam estar no outro ("Eduardo Serra" não é
+      // "Eduardo Sprada"; "Pe. Agostinho" é "Padre Agostinho Leão").
+      var curta = a.length <= b.length ? a : b, longa = curta === a ? b : a;
+      return curta.every(function (x) { return longa.some(function (y) { return quaseIgual(x, y); }); });
     }
 
     // O endereço encontrado é da mesma cidade do CEP?

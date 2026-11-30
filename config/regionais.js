@@ -62,13 +62,15 @@ export const DIRETORES = {
 };
 
 // Regional de uma campanha pelo NOME (padrão das campanhas: "RG1 - GUSTAVO /
-// NOVEMBRO", "RG2 - ALEX / ...", "RG3 - EDUARDA / ...", "CURITIBA / ...").
+// NOVEMBRO", "RG2 - ALEX / ...", "RG3 - EDUARDA / ...", "CURITIBA / ...";
+// desde dezembro/2026: "Regional 01 / DEZEMBRO", "Regional 02 / ...").
 // Devolve 'r1' | 'r2' | 'r3' | 'curitiba' ou null (campanha sem regional no
-// nome, ex.: "regionais-pmax", que cobre várias).
+// nome, ex.: "regionais-pmax" ou "REGIONAIS GERAL", que cobrem várias).
 export function regionalDaCampanha(nome) {
   const n = norm(nome);
   if (!n) return null;
-  const rg = n.match(/(?:^|\s)rg\s?([123])(?:\s|$)/) || n.match(/(?:^|\s)r([123])(?:\s|$)/);
+  const rg = n.match(/(?:^|\s)rg\s?([123])(?:\s|$)/) || n.match(/(?:^|\s)r([123])(?:\s|$)/)
+    || n.match(/(?:^|\s)regional\s?0?([123])(?:\s|$)/);
   if (rg) return 'r' + rg[1];
   if (/(?:^|\s)curitiba(?:\s|$)/.test(n)) return 'curitiba';
   return null;

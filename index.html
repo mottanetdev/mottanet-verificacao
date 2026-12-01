@@ -4227,7 +4227,20 @@
       var pf = perfil();
       if (pf) l.push('*Perfil:* ' + pf);
       if (R.email) l.push('*E-mail:* ' + R.email);
+      var prot = protocoloLead();
+      if (prot) l.push('*Protocolo:* ' + prot);
       return l.join('\n');
+    }
+    // Protocolo do lead (30/11/2026): as 8 primeiras letras do código da visita
+    // (cookie _krob_sid, o mesmo session_id do lead no painel), em maiúsculas,
+    // "A1B2-C3D4". Vai na mensagem do WhatsApp para a IA do ERP guardar e devolver
+    // junto com a venda, ligando a venda ao lead (e ao anúncio) sem depender do
+    // telefone. O painel mostra o mesmo código (dash: protocoloDe). Sem cookie, sem linha.
+    function protocoloLead() {
+      var m = document.cookie.match(/(?:^|;\s*)_krob_sid=([0-9a-fA-F-]{8,})/);
+      if (!m) return '';
+      var h = m[1].replace(/-/g, '').slice(0, 8).toUpperCase();
+      return h.length === 8 ? h.slice(0, 4) + '-' + h.slice(4) : '';
     }
     // Rótulo original do botão de envio (restaurado depois do "Verificando…").
     var BTN3_HTML = document.getElementById('btn3').innerHTML;
@@ -4484,6 +4497,10 @@
       var eventTime = Math.floor(Date.now() / 1000);
       var cd = customData || {};
       var padraoMeta = { PageView: 1, Lead: 1, Contact: 1, Purchase: 1, InitiateCheckout: 1 };
+      // Correspondência avançada manual (aviso do Diagnóstico do pixel, 01/12/2026):
+      // com os dados do formulário em mãos, o pixel do navegador passa a mandá-los
+      // também (antes só o /tracker mandava). O próprio pixel normaliza e faz o hash.
+      try { if (window.fbq && userData && (userData.em || userData.ph)) fbq('init', '1362593222450272', dadosPixel(userData)); } catch (_) { }
       try { if (window.fbq) fbq(padraoMeta[eventName] ? 'track' : 'trackCustom', eventName, cd, { eventID: eventId }); } catch (_) { }
       try {
         fetch('/tracker', {
@@ -4511,6 +4528,20 @@
     // normalizePhone() de functions/tracker.js: se o lead JÁ digitou o 55 num tamanho
     // plausível, não prefixa de novo (senão vira +5555… e o match falha). Assim o
     // Google Ads recebe o mesmo número que o Meta CAPI recebe.
+    // Dados do cliente no formato da correspondência avançada do pixel (minúsculas,
+    // sem acento; telefone só dígitos com 55, igual ao que o /tracker manda).
+    function dadosPixel(ud) {
+      var limpa = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); };
+      var am = { country: 'br' };
+      if (ud.em) am.em = limpa(ud.em);
+      var tel = telE164(ud.ph); if (tel) am.ph = tel.replace(/\D/g, '');
+      if (ud.fn) am.fn = limpa(ud.fn);
+      if (ud.ln) am.ln = limpa(ud.ln);
+      if (ud.ct) am.ct = limpa(ud.ct).replace(/[^a-z]/g, '');
+      if (ud.st) am.st = limpa(ud.st).replace(/[^a-z]/g, '').slice(0, 2);
+      if (ud.zp) am.zp = String(ud.zp).replace(/\D/g, '');
+      return am;
+    }
     function telE164(ph) {
       var digits = String(ph || '').replace(/\D/g, '').replace(/^0+/, '');
       if (!digits) return undefined;

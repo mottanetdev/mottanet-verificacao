@@ -2596,8 +2596,16 @@
     ['Uso',           l => USO_PT[l.uso] || l.uso],
     ['Tipo',          l => TIPO_PT[l.tipo] || l.tipo],
     ['Repetido',      l => (l.repetido ? textoRepetido(l) : '')],
+    ['Protocolo',     l => protocoloDe(l.session_id)],
     ['Session ID',    l => l.session_id],
   ];
+
+  // Protocolo do lead: o mesmo código que a página põe na mensagem do WhatsApp
+  // (index.html: protocoloLead) — 8 primeiras letras do session_id, "A1B2-C3D4".
+  function protocoloDe(sid) {
+    const h = String(sid || '').replace(/-/g, '').slice(0, 8).toUpperCase();
+    return /^[0-9A-F]{8}$/.test(h) ? h.slice(0, 4) + '-' + h.slice(4) : '';
+  }
 
   // Chamar o lead no WhatsApp (botão na jornada e ícone na lista): abre a conversa
   // com uma mensagem inicial pronta, que a atendente pode editar antes de enviar.
@@ -2912,6 +2920,7 @@
         kv('Telefone', escapeHtml(l.telefone || '—') + (waLinkLead(l)
           ? ` <a class="btn-wa-lead" href="${escapeHtml(waLinkLead(l))}" target="_blank" rel="noopener" title="Abrir conversa no WhatsApp">${WA_SVG} Chamar no WhatsApp</a>` : '')),
         kv('Endereço', escapeHtml(enderecoCompleto(l) || '—')),
+        ...(protocoloDe(l.session_id) ? [kv('Protocolo', escapeHtml(protocoloDe(l.session_id)))] : []),
         ...(l.repetido ? [kv('Repetido', '<span class="badge badge-repetido">repetido</span> <span class="text-xs text-[color:var(--dim)]">' + escapeHtml(textoRepetido(l)) + '</span>')] : []),
       ]),
       grupo('Comercial', [

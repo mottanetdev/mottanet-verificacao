@@ -1573,17 +1573,6 @@
       R.cidade = c.cidade; R.uf = c.uf;
     }
 
-    // Protocolo do lead (30/11/2026): as 8 primeiras letras do código da visita
-    // (cookie _krob_sid, o mesmo session_id do lead no painel), em maiúsculas,
-    // "A1B2-C3D4". Vai na mensagem do WhatsApp para a IA do ERP guardar e devolver
-    // junto com a venda, ligando a venda ao lead (e ao anúncio) sem depender do
-    // telefone. O painel mostra o mesmo código (dash: protocoloDe). Sem cookie, sem linha.
-    function protocoloLead() {
-      var m = document.cookie.match(/(?:^|;\s*)_krob_sid=([0-9a-fA-F-]{8,})/);
-      if (!m) return '';
-      var h = m[1].replace(/-/g, '').slice(0, 8).toUpperCase();
-      return h.length === 8 ? h.slice(0, 4) + '-' + h.slice(4) : '';
-    }
     // Rótulo original do botão de envio (restaurado depois do "Verificando…").
     var BTN3_HTML = document.getElementById('btn3').innerHTML;
 
@@ -1727,11 +1716,10 @@
     }
 
     // Mensagem pronta do WhatsApp (02/12/2026): do outro lado responde a IA do ERP,
-    // então vai só uma linha curta (para o cliente não abrir uma conversa vazia e
-    // desistir) e o protocolo, que a IA guarda e devolve junto com a venda.
+    // então vai só uma linha curta, para o cliente não abrir uma conversa vazia e
+    // desistir. Sem dados do lead e sem protocolo (pedido da empresa).
     function mensagemWhats() {
-      var prot = protocoloLead();
-      return encodeURIComponent('Olá! Vim pelo site da Mottanet e quero contratar a internet.' + (prot ? '\n\nProtocolo: ' + prot : ''));
+      return encodeURIComponent('Olá! Vim pelo site da Mottanet e quero contratar a internet.');
     }
 
     // Tela final. Sem cobertura: "anotado". Com cobertura: mostra a
